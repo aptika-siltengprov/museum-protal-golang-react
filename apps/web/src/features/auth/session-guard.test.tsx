@@ -23,6 +23,24 @@ function jsonResponse(body: unknown, status = 200) {
 	});
 }
 
+function createUnauthenticatedFetchMock() {
+	return vi.fn<typeof globalThis.fetch>().mockImplementation(async (input) => {
+		const req = input as Request;
+		if (req.url === 'http://localhost/api/v1/auth/me') {
+			return jsonResponse(
+				{
+					type: 'https://museum-portal.local/problems/unauthorized',
+					title: 'Unauthorized',
+					status: 401,
+					detail: 'Authentication required.'
+				},
+				401
+			);
+		}
+		return new Response(null, { status: 404 });
+	});
+}
+
 function renderApp(initialEntry: string, fetchMock: typeof globalThis.fetch) {
 	const queryClient = new QueryClient({
 		defaultOptions: {
@@ -53,21 +71,7 @@ describe('Auth session guard and sign-out', () => {
 	});
 
 	it('redirects unauthenticated /admin access to /login?redirect=... without flashing protected UI', async () => {
-		const fetchMock = vi.fn<typeof globalThis.fetch>().mockImplementation(async (input) => {
-			const req = input as Request;
-			if (req.url === 'http://localhost/api/v1/auth/me') {
-				return jsonResponse(
-					{
-						type: 'https://museum-portal.local/problems/unauthorized',
-						title: 'Unauthorized',
-						status: 401,
-						detail: 'Authentication required.'
-					},
-					401
-				);
-			}
-			return new Response(null, { status: 404 });
-		});
+		const fetchMock = createUnauthenticatedFetchMock();
 
 		const { router } = renderApp('/admin?tab=overview', fetchMock);
 
@@ -185,24 +189,16 @@ describe('Auth session guard and sign-out', () => {
 			)
 		).toBe(true);
 	});
+});
+
+describe('Forgot password navigation', () => {
+	afterEach(() => {
+		cleanup();
+	});
 
 	it('navigates from /login to /forgot-password and back to /login', async () => {
 		const user = userEvent.setup();
-		const fetchMock = vi.fn<typeof globalThis.fetch>().mockImplementation(async (input) => {
-			const req = input as Request;
-			if (req.url === 'http://localhost/api/v1/auth/me') {
-				return jsonResponse(
-					{
-						type: 'https://museum-portal.local/problems/unauthorized',
-						title: 'Unauthorized',
-						status: 401,
-						detail: 'Authentication required.'
-					},
-					401
-				);
-			}
-			return new Response(null, { status: 404 });
-		});
+		const fetchMock = createUnauthenticatedFetchMock();
 
 		const { router } = renderApp('/login', fetchMock);
 

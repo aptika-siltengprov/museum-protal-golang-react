@@ -2,6 +2,19 @@ import { RiBankLine, RiCheckboxCircleFill, RiErrorWarningFill } from '@remixicon
 import { useQuery } from '@tanstack/react-query';
 import { createFileRoute } from '@tanstack/react-router';
 import { format } from 'date-fns';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+	Card,
+	CardAction,
+	CardContent,
+	CardDescription,
+	CardFooter,
+	CardHeader,
+	CardTitle
+} from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
 import { healthQueryOptions } from '@/lib/api/client';
 
 export const Route = createFileRoute('/')({
@@ -21,70 +34,60 @@ export function HomePage() {
 	const errorMessage = error instanceof Error ? error.message : null;
 
 	return (
-		<main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center px-6 py-16">
-			<div className="rounded-2xl border border-stone-200 bg-white p-8 shadow-sm">
-				<div className="flex items-center gap-3 text-stone-900">
-					<RiBankLine className="size-7 shrink-0" />
-					<h1 className="text-2xl font-semibold tracking-tight">Museum Portal</h1>
-					<span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-medium text-stone-600">
-						Beta Foundation
-					</span>
-				</div>
-
-				<p className="mt-3 text-sm text-stone-600">
-					Monorepo scaffold running TanStack Start (React 19 + SSR), Go (Chi + OpenAPI), and
-					PostgreSQL.
-				</p>
-
-				<div className="mt-6 rounded-xl border border-stone-200 bg-stone-50 p-4">
-					<div className="flex items-center justify-between gap-4">
-						<span className="text-sm font-medium text-stone-700">
-							API Health (`/api/v1/health`)
-						</span>
-						{health ? (
-							<span className="inline-flex items-center gap-1.5 text-sm font-medium text-emerald-700">
-								<RiCheckboxCircleFill className="size-[18px] shrink-0" />
-								Connected (DB: {health.database})
-							</span>
-						) : (
-							<span className="inline-flex items-center gap-1.5 text-sm font-medium text-amber-700">
-								<RiErrorWarningFill className="size-[18px] shrink-0" />
-								Unavailable
-							</span>
-						)}
+		<main className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-6 py-16">
+			<Card>
+				<CardHeader>
+					<div className="flex items-center gap-2">
+						<RiBankLine className="text-foreground size-5 shrink-0" />
+						<CardTitle className="text-lg">Museum Portal</CardTitle>
 					</div>
+					<CardDescription>
+						Monorepo scaffold running TanStack Start (React 19 + SSR), Go (Chi + OpenAPI), and
+						PostgreSQL.
+					</CardDescription>
+					<CardAction>
+						<Badge variant="secondary">Beta Foundation</Badge>
+					</CardAction>
+				</CardHeader>
 
-					{health ? (
-						<dl className="mt-3 grid grid-cols-2 gap-3 border-t border-stone-200 pt-3 text-xs text-stone-600">
-							<div>
-								<dt className="font-medium text-stone-500">Version</dt>
-								<dd className="mt-0.5 font-mono text-stone-800">{health.version ?? '—'}</dd>
-							</div>
-							<div>
-								<dt className="font-medium text-stone-500">Checked At</dt>
-								<dd className="mt-0.5 text-stone-800">{formattedTimestamp ?? '—'}</dd>
-							</div>
-						</dl>
-					) : errorMessage ? (
-						<p className="mt-2 text-xs text-amber-800">{errorMessage}</p>
-					) : null}
-				</div>
+				<CardContent className="flex flex-col gap-4">
+					<Alert variant={health ? 'default' : 'destructive'}>
+						{health ? <RiCheckboxCircleFill /> : <RiErrorWarningFill />}
+						<AlertTitle className="flex flex-wrap items-center justify-between gap-2">
+							<span>API Health (/api/v1/health)</span>
+							<Badge variant={health ? 'secondary' : 'destructive'}>
+								{health ? `Connected (DB: ${health.database})` : 'Unavailable'}
+							</Badge>
+						</AlertTitle>
+						{health ? (
+							<AlertDescription>
+								<Separator className="my-2" />
+								<dl className="grid grid-cols-2 gap-3 text-xs">
+									<div className="flex flex-col gap-0.5">
+										<dt className="text-muted-foreground">Version</dt>
+										<dd className="text-foreground font-mono">{health.version ?? '—'}</dd>
+									</div>
+									<div className="flex flex-col gap-0.5">
+										<dt className="text-muted-foreground">Checked At</dt>
+										<dd className="text-foreground">{formattedTimestamp ?? '—'}</dd>
+									</div>
+								</dl>
+							</AlertDescription>
+						) : errorMessage ? (
+							<AlertDescription>{errorMessage}</AlertDescription>
+						) : null}
+					</Alert>
+				</CardContent>
 
-				<div className="mt-6 flex flex-wrap gap-3 text-sm">
-					<a
-						href="/api/docs"
-						className="inline-flex items-center rounded-lg bg-stone-900 px-4 py-2 font-medium text-white transition hover:bg-stone-700"
-					>
+				<CardFooter className="flex flex-wrap gap-2">
+					<Button render={<a href="/api/docs" />} nativeButton={false}>
 						OpenAPI Docs (Scalar)
-					</a>
-					<a
-						href="/api/openapi.yaml"
-						className="inline-flex items-center rounded-lg border border-stone-300 px-4 py-2 font-medium text-stone-700 transition hover:bg-stone-100"
-					>
+					</Button>
+					<Button variant="outline" render={<a href="/api/openapi.yaml" />} nativeButton={false}>
 						openapi.yaml
-					</a>
-				</div>
-			</div>
+					</Button>
+				</CardFooter>
+			</Card>
 		</main>
 	);
 }

@@ -33,7 +33,7 @@ function RootDocument({ children }: { children: ReactNode }) {
 			<head>
 				<HeadContent />
 			</head>
-			<body className="bg-stone-50 text-stone-900 antialiased">
+			<body className="bg-background text-foreground antialiased">
 				{children}
 				<Scripts />
 			</body>

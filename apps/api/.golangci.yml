@@ -2,11 +2,39 @@ version: "2"
 
 linters:
   enable:
+    - depguard
     - errcheck
     - govet
     - ineffassign
     - staticcheck
     - unused
+  settings:
+    depguard:
+      rules:
+        domain-purity:
+          files:
+            - "**/internal/modules/*/domain.go"
+            - "**/internal/modules/*/domain_*.go"
+          deny:
+            - pkg: "net/http"
+              desc: "domain files must not depend on HTTP"
+            - pkg: "github.com/jackc/pgx/v5"
+              desc: "domain files must not depend on database drivers"
+            - pkg: "museum-portal/api/internal/gen/db"
+              desc: "domain files must not depend on sqlc models"
+            - pkg: "museum-portal/api/internal/gen/openapi"
+              desc: "domain files must not depend on OpenAPI DTOs"
+        service-purity:
+          files:
+            - "**/internal/modules/*/service.go"
+            - "**/internal/modules/*/service_*.go"
+          deny:
+            - pkg: "net/http"
+              desc: "service files must not depend on HTTP"
+            - pkg: "museum-portal/api/internal/gen/openapi"
+              desc: "service files must not depend on OpenAPI DTOs"
+            - pkg: "museum-portal/api/internal/gen/db"
+              desc: "service files must depend on repository interfaces, not sqlc directly"
   exclusions:
     paths:
       - internal/gen

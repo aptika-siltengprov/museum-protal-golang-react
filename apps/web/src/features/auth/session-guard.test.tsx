@@ -118,6 +118,36 @@ describe('Auth session guard and sign-out', () => {
 		expect(router.state.location.pathname).toBe('/admin');
 	});
 
+	it('navigates to safe non-/admin ?redirect= on login', async () => {
+		const user = userEvent.setup();
+		let authenticated = false;
+		const fetchMock = vi.fn<typeof globalThis.fetch>().mockImplementation(async (input) => {
+			const req = input as Request;
+			if (req.url === 'http://localhost/api/v1/auth/me') {
+				return authenticated ? jsonResponse(activeStaff, 200) : jsonResponse({ status: 401 }, 401);
+			}
+			if (req.url === 'http://localhost/api/v1/auth/login' && req.method === 'POST') {
+				authenticated = true;
+				return jsonResponse(activeStaff, 200);
+			}
+			if (req.url === 'http://localhost/api/v1/health') {
+				return jsonResponse({ status: 'ok', database: 'up' }, 200);
+			}
+			return new Response(null, { status: 404 });
+		});
+
+		const { router } = renderApp('/login?redirect=%2F%3Ffrom%3Dlogin', fetchMock);
+
+		await user.type(await screen.findByLabelText('Email'), 'curator@museum.org');
+		await user.type(screen.getByLabelText('Password'), 'SecretPass123!');
+		await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+		await waitFor(() => {
+			expect(router.state.location.pathname).toBe('/');
+			expect(router.state.location.searchStr).toBe('?from=login');
+		});
+	});
+
 	it('displays Staff Member details and Roles on /admin and signs out to /login', async () => {
 		const user = userEvent.setup();
 		let authenticated = true;

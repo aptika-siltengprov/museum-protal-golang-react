@@ -39,8 +39,7 @@ type staffReaderAdapter struct {
 	repo *staff.Repository
 }
 
-func (a staffReaderAdapter) GetByEmail(ctx context.Context, email string) (auth.StaffRecord, error) {
-	member, err := a.repo.GetByEmail(ctx, email)
+func toAuthStaffRecord(member staff.StaffMember, err error) (auth.StaffRecord, error) {
 	if err != nil {
 		if errors.Is(err, staff.ErrNotFound) {
 			return auth.StaffRecord{}, auth.ErrNotFound
@@ -57,22 +56,14 @@ func (a staffReaderAdapter) GetByEmail(ctx context.Context, email string) (auth.
 	}, nil
 }
 
+func (a staffReaderAdapter) GetByEmail(ctx context.Context, email string) (auth.StaffRecord, error) {
+	member, err := a.repo.GetByEmail(ctx, email)
+	return toAuthStaffRecord(member, err)
+}
+
 func (a staffReaderAdapter) GetByID(ctx context.Context, id string) (auth.StaffRecord, error) {
 	member, err := a.repo.GetByID(ctx, id)
-	if err != nil {
-		if errors.Is(err, staff.ErrNotFound) {
-			return auth.StaffRecord{}, auth.ErrNotFound
-		}
-		return auth.StaffRecord{}, err
-	}
-	return auth.StaffRecord{
-		ID:           member.ID,
-		Email:        member.Email,
-		DisplayName:  member.DisplayName,
-		PasswordHash: member.PasswordHash,
-		IsActive:     member.IsActive,
-		Roles:        member.Roles,
-	}, nil
+	return toAuthStaffRecord(member, err)
 }
 
 func main() {

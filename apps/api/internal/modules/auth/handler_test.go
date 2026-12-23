@@ -81,8 +81,8 @@ func newTestRouter(t *testing.T, records ...auth.StaffRecord) (http.Handler, *sc
 	return router, sm
 }
 
-func getMe(router http.Handler, cookies ...*http.Cookie) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+func sendWithCookies(router http.Handler, method, target string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, target, nil)
 	for _, c := range cookies {
 		req.AddCookie(c)
 	}
@@ -91,14 +91,12 @@ func getMe(router http.Handler, cookies ...*http.Cookie) *httptest.ResponseRecor
 	return rec
 }
 
+func getMe(router http.Handler, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	return sendWithCookies(router, http.MethodGet, "/api/v1/auth/me", cookies...)
+}
+
 func postLogout(router http.Handler, cookies ...*http.Cookie) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)
-	for _, c := range cookies {
-		req.AddCookie(c)
-	}
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	return rec
+	return sendWithCookies(router, http.MethodPost, "/api/v1/auth/logout", cookies...)
 }
 
 func postLogin(router http.Handler, body map[string]any, cookies ...*http.Cookie) *httptest.ResponseRecorder {
@@ -353,6 +351,42 @@ func TestGetAuthMe_DeactivatedAfterLoginDestroysSession(t *testing.T) {
 
 	afterReactivateRec := getMe(router, sessionCookie)
 	require.Equal(t, http.StatusUnauthorized, afterReactivateRec.Code)
+}
+
+func TestGetAuthMe_DeletedAfterLoginDestroysSession(t *testing.T) {
+	hasher := platformauth.NewArgon2idHasher()
+	hash, err := hasher.Hash("SecretPass123!")
+	require.NoError(t, err)
+
+	staffID := "11111111-1111-1111-1111-111111111111"
+	staffRecord := auth.StaffRecord{
+		ID:           staffID,
+		Email:        "curator@museum.org",
+		DisplayName:  "Ada Lovelace",
+		PasswordHash: &hash,
+		IsActive:     true,
+		Roles:        []string{"curator"},
+	}
+	router, _, store := newTestRouterWithStore(t, staffRecord)
+
+	loginRec := postLogin(router, map[string]any{
+		"email":    "curator@museum.org",
+		"password": "SecretPass123!",
+	})
+	require.Equal(t, http.StatusOK, loginRec.Code)
+	sessionCookie := loginRec.Result().Cookies()[0]
+
+	delete(store.byID, staffID)
+
+	deletedRec := getMe(router, sessionCookie)
+	require.Equal(t, http.StatusUnauthorized, deletedRec.Code)
+	assert.Contains(t, deletedRec.Header().Get("Content-Type"), httpserver.ProblemJSONContentType)
+
+	// Even if re-inserted afterwards, the previous session must stay destroyed.
+	store.byID[staffID] = staffRecord
+
+	afterRestoreRec := getMe(router, sessionCookie)
+	require.Equal(t, http.StatusUnauthorized, afterRestoreRec.Code)
 }
 
 func TestPostAuthLogout_DestroysSession204(t *testing.T) {

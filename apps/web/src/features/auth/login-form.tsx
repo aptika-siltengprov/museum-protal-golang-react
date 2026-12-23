@@ -1,5 +1,5 @@
 import { RiBankLine, RiErrorWarningFill, RiEyeLine, RiEyeOffLine } from '@remixicon/react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { apiClient as defaultApiClient } from '@/lib/api/client';
 import { loginSchema, type StaffMember } from './model';
-import { loginMutationOptions } from './queries';
+import { authKeys, loginMutationOptions } from './queries';
 
 export interface LoginFormProps {
 	client?: typeof defaultApiClient;
@@ -20,6 +20,7 @@ interface FieldErrors {
 }
 
 export function LoginForm({ client = defaultApiClient, onSuccess }: LoginFormProps) {
+	const queryClient = useQueryClient();
 	const [email, setEmail] = useState('');
 	const [password, setPassword] = useState('');
 	const [showPassword, setShowPassword] = useState(false);
@@ -28,6 +29,7 @@ export function LoginForm({ client = defaultApiClient, onSuccess }: LoginFormPro
 	const loginMutation = useMutation({
 		...loginMutationOptions(client),
 		onSuccess: (staff) => {
+			queryClient.setQueryData(authKeys.me(), staff);
 			onSuccess?.(staff);
 		}
 	});

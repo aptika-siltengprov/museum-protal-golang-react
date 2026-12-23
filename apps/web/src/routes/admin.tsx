@@ -4,9 +4,7 @@ import { meQueryOptions } from '@/features/auth';
 export const Route = createFileRoute('/admin')({
 	ssr: false,
 	beforeLoad: async ({ context, location }) => {
-		const staffMember = await context.queryClient.ensureQueryData(
-			meQueryOptions(context.apiClient)
-		);
+		const staffMember = await context.queryClient.fetchQuery(meQueryOptions(context.apiClient));
 		if (!staffMember) {
 			throw redirect({
 				to: '/login',

@@ -35,22 +35,16 @@ func (h *Handler) PostAuthLogin(ctx context.Context, request openapi.PostAuthLog
 			return loginValidationProblem(valErr.Detail), nil
 		}
 		if errors.Is(err, ErrInvalidCredentials) {
-			detail := "Invalid email or password."
-			instance := "/api/v1/auth/login"
-			return openapi.PostAuthLogin401ApplicationProblemPlusJSONResponse{
-				Type:     "https://museum-portal.local/problems/unauthorized",
-				Title:    "Unauthorized",
-				Status:   401,
-				Detail:   &detail,
-				Instance: &instance,
-			}, nil
+			return openapi.PostAuthLogin401ApplicationProblemPlusJSONResponse(
+				unauthorizedProblem("Invalid email or password.", "/api/v1/auth/login"),
+			), nil
 		}
 		return nil, err
 	}
 
-	var staffID openapi_types.UUID
-	if err := staffID.UnmarshalText([]byte(record.ID)); err != nil {
-		return nil, fmt.Errorf("parse staff member id: %w", err)
+	resp, err := toStaffMemberResponse(record)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := h.sessionMgr.RenewToken(ctx); err != nil {
@@ -58,18 +52,15 @@ func (h *Handler) PostAuthLogin(ctx context.Context, request openapi.PostAuthLog
 	}
 	h.sessionMgr.Put(ctx, SessionStaffMemberIDKey, record.ID)
 
-	return openapi.PostAuthLogin200JSONResponse{
-		Id:          staffID,
-		Email:       openapi_types.Email(record.Email),
-		DisplayName: record.DisplayName,
-		Roles:       record.Roles,
-	}, nil
+	return openapi.PostAuthLogin200JSONResponse(resp), nil
 }
 
 func (h *Handler) GetAuthMe(ctx context.Context, _ openapi.GetAuthMeRequestObject) (openapi.GetAuthMeResponseObject, error) {
 	rawID := h.sessionMgr.GetString(ctx, SessionStaffMemberIDKey)
 	if rawID == "" {
-		return meUnauthorizedProblem(), nil
+		return openapi.GetAuthMe401ApplicationProblemPlusJSONResponse(
+			unauthorizedProblem("Authentication required.", "/api/v1/auth/me"),
+		), nil
 	}
 
 	record, err := h.service.CurrentStaff(ctx, rawID)
@@ -78,22 +69,19 @@ func (h *Handler) GetAuthMe(ctx context.Context, _ openapi.GetAuthMeRequestObjec
 			if destroyErr := h.sessionMgr.Destroy(ctx); destroyErr != nil {
 				return nil, fmt.Errorf("destroy session: %w", destroyErr)
 			}
-			return meUnauthorizedProblem(), nil
+			return openapi.GetAuthMe401ApplicationProblemPlusJSONResponse(
+				unauthorizedProblem("Authentication required.", "/api/v1/auth/me"),
+			), nil
 		}
 		return nil, err
 	}
 
-	var staffID openapi_types.UUID
-	if err := staffID.UnmarshalText([]byte(record.ID)); err != nil {
-		return nil, fmt.Errorf("parse staff member id: %w", err)
+	resp, err := toStaffMemberResponse(record)
+	if err != nil {
+		return nil, err
 	}
 
-	return openapi.GetAuthMe200JSONResponse{
-		Id:          staffID,
-		Email:       openapi_types.Email(record.Email),
-		DisplayName: record.DisplayName,
-		Roles:       record.Roles,
-	}, nil
+	return openapi.GetAuthMe200JSONResponse(resp), nil
 }
 
 func (h *Handler) PostAuthLogout(ctx context.Context, _ openapi.PostAuthLogoutRequestObject) (openapi.PostAuthLogoutResponseObject, error) {
@@ -103,10 +91,21 @@ func (h *Handler) PostAuthLogout(ctx context.Context, _ openapi.PostAuthLogoutRe
 	return openapi.PostAuthLogout204Response{}, nil
 }
 
-func meUnauthorizedProblem() openapi.GetAuthMe401ApplicationProblemPlusJSONResponse {
-	detail := "Authentication required."
-	instance := "/api/v1/auth/me"
-	return openapi.GetAuthMe401ApplicationProblemPlusJSONResponse{
+func toStaffMemberResponse(record StaffRecord) (openapi.StaffMember, error) {
+	var staffID openapi_types.UUID
+	if err := staffID.UnmarshalText([]byte(record.ID)); err != nil {
+		return openapi.StaffMember{}, fmt.Errorf("parse staff member id: %w", err)
+	}
+	return openapi.StaffMember{
+		Id:          staffID,
+		Email:       openapi_types.Email(record.Email),
+		DisplayName: record.DisplayName,
+		Roles:       record.Roles,
+	}, nil
+}
+
+func unauthorizedProblem(detail, instance string) openapi.ProblemDetails {
+	return openapi.ProblemDetails{
 		Type:     "https://museum-portal.local/problems/unauthorized",
 		Title:    "Unauthorized",
 		Status:   401,

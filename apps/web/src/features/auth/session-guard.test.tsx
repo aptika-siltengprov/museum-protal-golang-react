@@ -185,4 +185,42 @@ describe('Auth session guard and sign-out', () => {
 			)
 		).toBe(true);
 	});
+
+	it('navigates from /login to /forgot-password and back to /login', async () => {
+		const user = userEvent.setup();
+		const fetchMock = vi.fn<typeof globalThis.fetch>().mockImplementation(async (input) => {
+			const req = input as Request;
+			if (req.url === 'http://localhost/api/v1/auth/me') {
+				return jsonResponse(
+					{
+						type: 'https://museum-portal.local/problems/unauthorized',
+						title: 'Unauthorized',
+						status: 401,
+						detail: 'Authentication required.'
+					},
+					401
+				);
+			}
+			return new Response(null, { status: 404 });
+		});
+
+		const { router } = renderApp('/login', fetchMock);
+
+		const forgotLink = await screen.findByRole('link', { name: 'Forgot password?' });
+		await user.click(forgotLink);
+
+		await waitFor(() => {
+			expect(router.state.location.pathname).toBe('/forgot-password');
+		});
+		expect(await screen.findByRole('heading', { name: 'Forgot password?' })).toBeInTheDocument();
+		expect(screen.getByText(/contact a museum administrator/i)).toBeInTheDocument();
+
+		const backLink = screen.getByRole('link', { name: /back to sign in/i });
+		await user.click(backLink);
+
+		await waitFor(() => {
+			expect(router.state.location.pathname).toBe('/login');
+		});
+		expect(await screen.findByRole('heading', { name: 'Museum Portal' })).toBeInTheDocument();
+	});
 });

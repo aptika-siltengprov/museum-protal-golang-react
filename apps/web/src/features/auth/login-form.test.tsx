@@ -62,6 +62,10 @@ describe('LoginForm', () => {
 		expect(screen.getByText('Sign in with your staff credentials')).toBeInTheDocument();
 		expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'email');
 		expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password');
+		expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute(
+			'href',
+			'/forgot-password'
+		);
 		expect(screen.getByRole('switch', { name: 'Stay logged in' })).toHaveAttribute(
 			'aria-checked',
 			'false'

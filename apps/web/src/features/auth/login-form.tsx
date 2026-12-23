@@ -1,5 +1,6 @@
 import { RiBankLine, RiErrorWarningFill, RiEyeLine, RiEyeOffLine } from '@remixicon/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -104,7 +105,15 @@ export function LoginForm({ client = defaultApiClient, onSuccess }: LoginFormPro
 				</div>
 
 				<div className="flex flex-col gap-1.5">
-					<Label htmlFor="login-password">Password</Label>
+					<div className="flex items-center justify-between">
+						<Label htmlFor="login-password">Password</Label>
+						<Link
+							to="/forgot-password"
+							className="text-muted-foreground hover:text-foreground text-xs underline-offset-4 hover:underline"
+						>
+							Forgot password?
+						</Link>
+					</div>
 					<div className="relative">
 						<Input
 							id="login-password"

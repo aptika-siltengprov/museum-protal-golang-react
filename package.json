@@ -1,0 +1,13 @@
+{
+  "name": "museum-portal",
+  "private": true,
+  "packageManager": "pnpm@12.30.1",
+  "scripts": {
+    "dev:web": "pnpm --filter web dev",
+    "build:web": "pnpm --filter web build",
+    "check:web": "pnpm --filter web check",
+    "lint:web": "pnpm --filter web lint",
+    "test:web": "pnpm --filter web test",
+    "gen:web": "pnpm --filter web gen:api"
+  }
+}

@@ -1,0 +1,86 @@
+openapi: 3.0.3
+info:
+  title: Museum Portal API
+  version: 0.1.0
+  description: >-
+    Contract-first REST API for the Museum Portal (Beta foundation).
+    Errors follow RFC 9457 Problem Details (application/problem+json).
+servers:
+  - url: /api/v1
+    description: Versioned API base path
+tags:
+  - name: System
+    description: Operational and health endpoints
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Service health check
+      description: Checks API process health and PostgreSQL connectivity.
+      tags:
+        - System
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "503":
+          description: Service is degraded (database unavailable)
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - database
+        - timestamp
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+            - degraded
+          example: ok
+        database:
+          type: string
+          enum:
+            - up
+            - down
+          example: up
+        version:
+          type: string
+          example: 0.1.0
+        timestamp:
+          type: string
+          format: date-time
+    ProblemDetails:
+      type: object
+      description: RFC 9457 Problem Details error response
+      required:
+        - type
+        - title
+        - status
+      properties:
+        type:
+          type: string
+          format: uri
+          example: https://museum-portal.local/problems/service-unavailable
+        title:
+          type: string
+          example: Service Unavailable
+        status:
+          type: integer
+          format: int32
+          example: 503
+        detail:
+          type: string
+          example: Database ping failed
+        instance:
+          type: string
+          example: /api/v1/health

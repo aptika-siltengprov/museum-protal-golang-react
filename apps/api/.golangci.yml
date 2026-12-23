@@ -1,0 +1,19 @@
+version: "2"
+
+linters:
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+  exclusions:
+    paths:
+      - internal/gen
+
+formatters:
+  enable:
+    - gofmt
+  exclusions:
+    paths:
+      - internal/gen

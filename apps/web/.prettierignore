@@ -1,0 +1,7 @@
+.svelte-kit
+build
+coverage
+node_modules
+src/lib/api/schema.d.ts
+package.json
+pnpm-lock.yaml

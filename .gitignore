@@ -1,0 +1,29 @@
+# Repo-local tool binaries
+.bin/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Node / SvelteKit
+node_modules/
+apps/web/.svelte-kit/
+apps/web/build/
+apps/web/coverage/
+
+# Go build / air artifacts
+apps/api/tmp/
+apps/api/bin/
+*.test
+*.out
+
+# Local file uploads (Beta Storage adapter)
+uploads/
+apps/api/uploads/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

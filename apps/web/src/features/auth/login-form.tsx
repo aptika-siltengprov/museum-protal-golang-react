@@ -136,7 +136,7 @@ export function LoginForm({ client = defaultApiClient, onSuccess }: LoginFormPro
 							type="button"
 							variant="ghost"
 							size="icon-xs"
-							className="text-muted-foreground hover:text-foreground absolute top-1/2 right-1 -translate-y-1/2"
+							className="absolute top-1/2 right-1 -translate-y-1/2"
 							onClick={() => setShowPassword((prev) => !prev)}
 							aria-label={showPassword ? 'Hide password' : 'Show password'}
 							aria-pressed={showPassword}

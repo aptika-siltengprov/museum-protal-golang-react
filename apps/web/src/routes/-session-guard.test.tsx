@@ -3,9 +3,9 @@ import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/rea
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { authKeys } from '@/features/auth';
 import { createApiClient } from '@/lib/api/client';
 import { routeTree } from '@/routeTree.gen';
-import { authKeys } from './queries';
 
 const activeStaff = {
 	id: '11111111-1111-1111-1111-111111111111',
@@ -41,6 +41,37 @@ function createUnauthenticatedFetchMock() {
 	});
 }
 
+function createLoginFlowFetchMock() {
+	let authenticated = false;
+	let meCalls = 0;
+	const fetchMock = vi.fn<typeof globalThis.fetch>().mockImplementation(async (input) => {
+		const req = input as Request;
+		if (req.url === 'http://localhost/api/v1/auth/me') {
+			meCalls += 1;
+			return authenticated ? jsonResponse(activeStaff, 200) : jsonResponse({ status: 401 }, 401);
+		}
+		if (req.url === 'http://localhost/api/v1/auth/login' && req.method === 'POST') {
+			authenticated = true;
+			return jsonResponse(activeStaff, 200);
+		}
+		if (req.url === 'http://localhost/api/v1/health') {
+			return jsonResponse({ status: 'ok', database: 'up' }, 200);
+		}
+		return new Response(null, { status: 404 });
+	});
+
+	return {
+		fetchMock,
+		getMeCalls: () => meCalls
+	};
+}
+
+async function submitLoginCredentials(user: ReturnType<typeof userEvent.setup>) {
+	await user.type(await screen.findByLabelText('Email'), 'curator@museum.org');
+	await user.type(screen.getByLabelText('Password'), 'SecretPass123!');
+	await user.click(screen.getByRole('button', { name: 'Sign in' }));
+}
+
 function renderApp(initialEntry: string, fetchMock: typeof globalThis.fetch) {
 	const queryClient = new QueryClient({
 		defaultOptions: {
@@ -70,19 +101,19 @@ describe('Auth session guard and sign-out', () => {
 		cleanup();
 	});
 
-	it('redirects unauthenticated /admin access to /login?redirect=... without flashing protected UI', async () => {
+	it('redirects unauthenticated /admin access to /login?redirect=... preserving query and hash without flashing protected UI', async () => {
 		const fetchMock = createUnauthenticatedFetchMock();
 
-		const { router } = renderApp('/admin?tab=overview', fetchMock);
+		const { router } = renderApp('/admin?tab=overview#details', fetchMock);
 
 		expect(await screen.findByRole('heading', { name: 'Museum Portal' })).toBeInTheDocument();
 		expect(screen.queryByText('Ada Lovelace')).not.toBeInTheDocument();
 		expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
 		expect(router.state.location.pathname).toBe('/login');
-		expect(router.state.location.search).toEqual({ redirect: '/admin?tab=overview' });
+		expect(router.state.location.search).toEqual({ redirect: '/admin?tab=overview#details' });
 	});
 
-	it('redirects already-authenticated /login access to /admin when ?redirect= is unsafe', async () => {
+	it('redirects already-authenticated /login access to /admin when ?redirect= is unsafe or self-referential', async () => {
 		const fetchMock = vi.fn<typeof globalThis.fetch>().mockImplementation(async (input) => {
 			const req = input as Request;
 			if (req.url === 'http://localhost/api/v1/auth/me') {
@@ -91,10 +122,17 @@ describe('Auth session guard and sign-out', () => {
 			return new Response(null, { status: 404 });
 		});
 
-		const { router } = renderApp('/login?redirect=https%3A%2F%2Fevil.com', fetchMock);
+		const { router: unsafeRouter } = renderApp('/login?redirect=https%3A%2F%2Fevil.com', fetchMock);
 
 		expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
-		expect(router.state.location.pathname).toBe('/admin');
+		expect(unsafeRouter.state.location.pathname).toBe('/admin');
+
+		cleanup();
+
+		const { router: selfRouter } = renderApp('/login?redirect=%2Flogin', fetchMock);
+
+		expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
+		expect(selfRouter.state.location.pathname).toBe('/admin');
 	});
 
 	it('redirects already-authenticated /login access to safe non-/admin ?redirect=', async () => {
@@ -119,55 +157,24 @@ describe('Auth session guard and sign-out', () => {
 
 	it('navigates to safe ?redirect= on login and falls back to /admin for external URLs without extra /auth/me fetch', async () => {
 		const user = userEvent.setup();
-		let authenticated = false;
-		let meCalls = 0;
-		const fetchMock = vi.fn<typeof globalThis.fetch>().mockImplementation(async (input) => {
-			const req = input as Request;
-			if (req.url === 'http://localhost/api/v1/auth/me') {
-				meCalls += 1;
-				return authenticated ? jsonResponse(activeStaff, 200) : jsonResponse({ status: 401 }, 401);
-			}
-			if (req.url === 'http://localhost/api/v1/auth/login' && req.method === 'POST') {
-				authenticated = true;
-				return jsonResponse(activeStaff, 200);
-			}
-			return new Response(null, { status: 404 });
-		});
+		const { fetchMock, getMeCalls } = createLoginFlowFetchMock();
 
 		const { router } = renderApp('/login?redirect=https%3A%2F%2Fevil.com', fetchMock);
 
-		await user.type(await screen.findByLabelText('Email'), 'curator@museum.org');
-		await user.type(screen.getByLabelText('Password'), 'SecretPass123!');
-		await user.click(screen.getByRole('button', { name: 'Sign in' }));
+		await submitLoginCredentials(user);
 
 		expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
 		expect(router.state.location.pathname).toBe('/admin');
-		expect(meCalls).toBe(1);
+		expect(getMeCalls()).toBe(1);
 	});
 
 	it('navigates to safe non-/admin ?redirect= on login', async () => {
 		const user = userEvent.setup();
-		let authenticated = false;
-		const fetchMock = vi.fn<typeof globalThis.fetch>().mockImplementation(async (input) => {
-			const req = input as Request;
-			if (req.url === 'http://localhost/api/v1/auth/me') {
-				return authenticated ? jsonResponse(activeStaff, 200) : jsonResponse({ status: 401 }, 401);
-			}
-			if (req.url === 'http://localhost/api/v1/auth/login' && req.method === 'POST') {
-				authenticated = true;
-				return jsonResponse(activeStaff, 200);
-			}
-			if (req.url === 'http://localhost/api/v1/health') {
-				return jsonResponse({ status: 'ok', database: 'up' }, 200);
-			}
-			return new Response(null, { status: 404 });
-		});
+		const { fetchMock } = createLoginFlowFetchMock();
 
 		const { router } = renderApp('/login?redirect=%2F%3Ffrom%3Dlogin', fetchMock);
 
-		await user.type(await screen.findByLabelText('Email'), 'curator@museum.org');
-		await user.type(screen.getByLabelText('Password'), 'SecretPass123!');
-		await user.click(screen.getByRole('button', { name: 'Sign in' }));
+		await submitLoginCredentials(user);
 
 		await waitFor(() => {
 			expect(router.state.location.pathname).toBe('/');

@@ -36,5 +36,8 @@ export function resolveSafeRedirect(raw?: string): string {
 	if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) {
 		return '/admin';
 	}
+	if (/^\/login(?:[/?#]|$)/.test(value)) {
+		return '/admin';
+	}
 	return value;
 }

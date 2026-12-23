@@ -5,12 +5,12 @@ import (
 	"os"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"museum-portal/api/internal/modules/staff"
 	platformauth "museum-portal/api/internal/platform/auth"
+	"museum-portal/api/internal/platform/db/dbtest"
 )
 
 func mapGetenv(values map[string]string) func(string) string {
@@ -98,21 +98,8 @@ func TestValidate(t *testing.T) {
 }
 
 func TestSeedStaff_CreatesAndIsIdempotent(t *testing.T) {
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		t.Skip("DATABASE_URL not set; skipping PostgreSQL seed test")
-	}
-
+	pool := dbtest.OpenPool(t)
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Skipf("DATABASE_URL unreachable (%v); skipping PostgreSQL seed test", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		t.Skipf("DATABASE_URL ping failed (%v); skipping PostgreSQL seed test", err)
-	}
-	t.Cleanup(pool.Close)
 
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)
@@ -120,7 +107,7 @@ func TestSeedStaff_CreatesAndIsIdempotent(t *testing.T) {
 
 	repo := staff.NewRepository(tx)
 	cfg := seedConfig{
-		databaseURL: dsn,
+		databaseURL: os.Getenv("DATABASE_URL"),
 		email:       "cli-seed-test@museum.org",
 		password:    "SeedPassword123!",
 		displayName: "Seed CLI Admin",

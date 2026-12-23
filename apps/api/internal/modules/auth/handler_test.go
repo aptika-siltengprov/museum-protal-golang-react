@@ -151,7 +151,6 @@ func TestPostAuthLogin_Success(t *testing.T) {
 func TestPostAuthLogin_RenewsSessionToken(t *testing.T) {
 	router, sm := newTestRouter(t, newActiveCuratorRecord(t, "SecretPass123!"))
 
-	// Seed a pre-existing session cookie before login.
 	seedHandler := sm.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		sm.Put(r.Context(), "preexisting", "value")
 		w.WriteHeader(http.StatusOK)

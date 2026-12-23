@@ -18,5 +18,9 @@ describe('resolveSafeRedirect', () => {
 		expect(resolveSafeRedirect('/\\evil.com')).toBe('/admin');
 		expect(resolveSafeRedirect('javascript:alert(1)')).toBe('/admin');
 		expect(resolveSafeRedirect('admin')).toBe('/admin');
+		expect(resolveSafeRedirect('/login')).toBe('/admin');
+		expect(resolveSafeRedirect('/login/')).toBe('/admin');
+		expect(resolveSafeRedirect('/login?redirect=/admin')).toBe('/admin');
+		expect(resolveSafeRedirect('/login#form')).toBe('/admin');
 	});
 });

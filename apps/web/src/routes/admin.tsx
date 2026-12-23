@@ -6,9 +6,14 @@ export const Route = createFileRoute('/admin')({
 	beforeLoad: async ({ context, location }) => {
 		const staffMember = await context.queryClient.fetchQuery(meQueryOptions(context.apiClient));
 		if (!staffMember) {
+			const hash = location.hash
+				? location.hash.startsWith('#')
+					? location.hash
+					: `#${location.hash}`
+				: '';
 			throw redirect({
 				to: '/login',
-				search: { redirect: `${location.pathname}${location.searchStr}` }
+				search: { redirect: `${location.pathname}${location.searchStr}${hash}` }
 			});
 		}
 		return { staffMember };

@@ -2,38 +2,18 @@ package staff_test
 
 import (
 	"context"
-	"os"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"museum-portal/api/internal/modules/staff"
 	platformauth "museum-portal/api/internal/platform/auth"
+	"museum-portal/api/internal/platform/db/dbtest"
 )
 
-func openTestPool(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		t.Skip("DATABASE_URL not set; skipping PostgreSQL persistence test")
-	}
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dsn)
-	if err != nil {
-		t.Skipf("DATABASE_URL unreachable (%v); skipping PostgreSQL persistence test", err)
-	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		t.Skipf("DATABASE_URL ping failed (%v); skipping PostgreSQL persistence test", err)
-	}
-	t.Cleanup(pool.Close)
-	return pool
-}
-
 func TestRepository_UpsertAndRetrieveCaseInsensitive(t *testing.T) {
-	pool := openTestPool(t)
+	pool := dbtest.OpenPool(t)
 	ctx := context.Background()
 	tx, err := pool.Begin(ctx)
 	require.NoError(t, err)

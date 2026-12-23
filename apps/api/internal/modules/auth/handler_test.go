@@ -120,18 +120,7 @@ func postLogin(router http.Handler, body map[string]any, cookies ...*http.Cookie
 }
 
 func TestPostAuthLogin_Success(t *testing.T) {
-	hasher := platformauth.NewArgon2idHasher()
-	hash, err := hasher.Hash("SecretPass123!")
-	require.NoError(t, err)
-
-	router, _ := newTestRouter(t, auth.StaffRecord{
-		ID:           "11111111-1111-1111-1111-111111111111",
-		Email:        "curator@museum.org",
-		DisplayName:  "Ada Lovelace",
-		PasswordHash: &hash,
-		IsActive:     true,
-		Roles:        []string{"curator"},
-	})
+	router, _ := newTestRouter(t, newActiveCuratorRecord(t, "SecretPass123!"))
 
 	rec := postLogin(router, map[string]any{
 		"email":    "  CURATOR@museum.org  ",
@@ -160,18 +149,7 @@ func TestPostAuthLogin_Success(t *testing.T) {
 }
 
 func TestPostAuthLogin_RenewsSessionToken(t *testing.T) {
-	hasher := platformauth.NewArgon2idHasher()
-	hash, err := hasher.Hash("SecretPass123!")
-	require.NoError(t, err)
-
-	router, sm := newTestRouter(t, auth.StaffRecord{
-		ID:           "11111111-1111-1111-1111-111111111111",
-		Email:        "curator@museum.org",
-		DisplayName:  "Ada Lovelace",
-		PasswordHash: &hash,
-		IsActive:     true,
-		Roles:        []string{"curator"},
-	})
+	router, sm := newTestRouter(t, newActiveCuratorRecord(t, "SecretPass123!"))
 
 	// Seed a pre-existing session cookie before login.
 	seedHandler := sm.LoadAndSave(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -324,19 +302,9 @@ func TestGetAuthMe_ActiveSignedInStaffMember200(t *testing.T) {
 }
 
 func TestGetAuthMe_DeactivatedAfterLoginDestroysSession(t *testing.T) {
-	hasher := platformauth.NewArgon2idHasher()
-	hash, err := hasher.Hash("SecretPass123!")
-	require.NoError(t, err)
-
-	staffID := "11111111-1111-1111-1111-111111111111"
-	router, _, store := newTestRouterWithStore(t, auth.StaffRecord{
-		ID:           staffID,
-		Email:        "curator@museum.org",
-		DisplayName:  "Ada Lovelace",
-		PasswordHash: &hash,
-		IsActive:     true,
-		Roles:        []string{"curator"},
-	})
+	staffRecord := newActiveCuratorRecord(t, "SecretPass123!")
+	staffID := staffRecord.ID
+	router, _, store := newTestRouterWithStore(t, staffRecord)
 
 	loginRec := postLogin(router, map[string]any{
 		"email":    "curator@museum.org",
@@ -362,19 +330,8 @@ func TestGetAuthMe_DeactivatedAfterLoginDestroysSession(t *testing.T) {
 }
 
 func TestGetAuthMe_DeletedAfterLoginDestroysSession(t *testing.T) {
-	hasher := platformauth.NewArgon2idHasher()
-	hash, err := hasher.Hash("SecretPass123!")
-	require.NoError(t, err)
-
-	staffID := "11111111-1111-1111-1111-111111111111"
-	staffRecord := auth.StaffRecord{
-		ID:           staffID,
-		Email:        "curator@museum.org",
-		DisplayName:  "Ada Lovelace",
-		PasswordHash: &hash,
-		IsActive:     true,
-		Roles:        []string{"curator"},
-	}
+	staffRecord := newActiveCuratorRecord(t, "SecretPass123!")
+	staffID := staffRecord.ID
 	router, _, store := newTestRouterWithStore(t, staffRecord)
 
 	loginRec := postLogin(router, map[string]any{
@@ -398,18 +355,7 @@ func TestGetAuthMe_DeletedAfterLoginDestroysSession(t *testing.T) {
 }
 
 func TestPostAuthLogout_DestroysSession204(t *testing.T) {
-	hasher := platformauth.NewArgon2idHasher()
-	hash, err := hasher.Hash("SecretPass123!")
-	require.NoError(t, err)
-
-	router, _ := newTestRouter(t, auth.StaffRecord{
-		ID:           "11111111-1111-1111-1111-111111111111",
-		Email:        "curator@museum.org",
-		DisplayName:  "Ada Lovelace",
-		PasswordHash: &hash,
-		IsActive:     true,
-		Roles:        []string{"curator"},
-	})
+	router, _ := newTestRouter(t, newActiveCuratorRecord(t, "SecretPass123!"))
 
 	loginRec := postLogin(router, map[string]any{
 		"email":    "curator@museum.org",

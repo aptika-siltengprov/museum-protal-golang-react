@@ -7,17 +7,20 @@ export const authKeys = {
 	me: () => [...authKeys.all, 'me'] as const
 };
 
+async function sendRequest<T>(request: () => Promise<T>): Promise<T> {
+	try {
+		return await request();
+	} catch {
+		throw new Error('Unable to reach the server. Please try again.');
+	}
+}
+
 export function meQueryOptions(client = defaultApiClient) {
 	return queryOptions({
 		queryKey: authKeys.me(),
-		staleTime: 0,
+		staleTime: 5_000,
 		queryFn: async (): Promise<StaffMember | null> => {
-			let result;
-			try {
-				result = await client.GET('/auth/me');
-			} catch {
-				throw new Error('Unable to reach the server. Please try again.');
-			}
+			const result = await sendRequest(() => client.GET('/auth/me'));
 
 			if (result.response.status === 401) {
 				return null;
@@ -35,18 +38,15 @@ export function meQueryOptions(client = defaultApiClient) {
 export function loginMutationOptions(client = defaultApiClient) {
 	return mutationOptions({
 		mutationFn: async (input: LoginInput): Promise<StaffMember> => {
-			let result;
-			try {
-				result = await client.POST('/auth/login', {
+			const result = await sendRequest(() =>
+				client.POST('/auth/login', {
 					body: {
 						email: input.email,
 						password: input.password,
 						stayLoggedIn: input.stayLoggedIn
 					}
-				});
-			} catch {
-				throw new Error('Unable to reach the server. Please try again.');
-			}
+				})
+			);
 
 			if (result.error || !result.data) {
 				throw new Error(extractProblemMessage(result.error));
@@ -60,12 +60,7 @@ export function loginMutationOptions(client = defaultApiClient) {
 export function logoutMutationOptions(client = defaultApiClient) {
 	return mutationOptions({
 		mutationFn: async (): Promise<void> => {
-			let result;
-			try {
-				result = await client.POST('/auth/logout');
-			} catch {
-				throw new Error('Unable to reach the server. Please try again.');
-			}
+			const result = await sendRequest(() => client.POST('/auth/logout'));
 
 			if (!result.response.ok) {
 				throw new Error('Unable to sign out. Please try again.');

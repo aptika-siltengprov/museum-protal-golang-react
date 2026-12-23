@@ -24,16 +24,12 @@ var (
 	ErrIncompatibleVersion = errors.New("incompatible argon2id version")
 )
 
-type PasswordHasher interface {
-	Hash(password string) (string, error)
-}
-
 type PasswordVerifier interface {
 	Verify(password, encodedHash string) (bool, error)
 	VerifyDummy(password string) error
 }
 
-type Argon2idParams struct {
+type argon2idParams struct {
 	Memory      uint32
 	Iterations  uint32
 	Parallelism uint8
@@ -42,12 +38,12 @@ type Argon2idParams struct {
 }
 
 type Argon2idHasher struct {
-	params    Argon2idParams
+	params    argon2idParams
 	dummyHash string
 }
 
 func NewArgon2idHasher() *Argon2idHasher {
-	params := Argon2idParams{
+	params := argon2idParams{
 		Memory:      defaultMemory,
 		Iterations:  defaultIterations,
 		Parallelism: defaultParallelism,
@@ -85,7 +81,7 @@ func (h *Argon2idHasher) VerifyDummy(password string) error {
 	return err
 }
 
-func encodeHash(p Argon2idParams, salt, key []byte) string {
+func encodeHash(p argon2idParams, salt, key []byte) string {
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		argon2.Version,
 		p.Memory,
@@ -96,35 +92,35 @@ func encodeHash(p Argon2idParams, salt, key []byte) string {
 	)
 }
 
-func decodeHash(encodedHash string) (Argon2idParams, []byte, []byte, error) {
+func decodeHash(encodedHash string) (argon2idParams, []byte, []byte, error) {
 	parts := strings.Split(encodedHash, "$")
 	if len(parts) != 6 || parts[1] != "argon2id" {
-		return Argon2idParams{}, nil, nil, ErrInvalidHash
+		return argon2idParams{}, nil, nil, ErrInvalidHash
 	}
 
 	var version int
 	if _, err := fmt.Sscanf(parts[2], "v=%d", &version); err != nil {
-		return Argon2idParams{}, nil, nil, ErrInvalidHash
+		return argon2idParams{}, nil, nil, ErrInvalidHash
 	}
 	if version != argon2.Version {
-		return Argon2idParams{}, nil, nil, ErrIncompatibleVersion
+		return argon2idParams{}, nil, nil, ErrIncompatibleVersion
 	}
 
-	var p Argon2idParams
+	var p argon2idParams
 	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &p.Memory, &p.Iterations, &p.Parallelism); err != nil {
-		return Argon2idParams{}, nil, nil, ErrInvalidHash
+		return argon2idParams{}, nil, nil, ErrInvalidHash
 	}
 	if p.Memory == 0 || p.Iterations == 0 || p.Parallelism == 0 {
-		return Argon2idParams{}, nil, nil, ErrInvalidHash
+		return argon2idParams{}, nil, nil, ErrInvalidHash
 	}
 
 	salt, err := base64.RawStdEncoding.DecodeString(parts[4])
 	if err != nil {
-		return Argon2idParams{}, nil, nil, ErrInvalidHash
+		return argon2idParams{}, nil, nil, ErrInvalidHash
 	}
 	key, err := base64.RawStdEncoding.DecodeString(parts[5])
 	if err != nil || len(key) == 0 {
-		return Argon2idParams{}, nil, nil, ErrInvalidHash
+		return argon2idParams{}, nil, nil, ErrInvalidHash
 	}
 
 	p.SaltLength = uint32(len(salt))

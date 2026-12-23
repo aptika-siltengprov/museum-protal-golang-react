@@ -42,21 +42,8 @@ func main() {
 	}
 	defer pool.Close()
 
-	hasher := platformauth.NewArgon2idHasher()
-	passwordHash, err := hasher.Hash(cfg.password)
-	if err != nil {
-		log.Error("failed to hash password", slog.String("error", err.Error()))
-		os.Exit(1)
-	}
-
 	repo := staff.NewRepository(pool)
-	member, err := repo.UpsertWithRole(ctx, staff.UpsertInput{
-		Email:        cfg.email,
-		DisplayName:  cfg.displayName,
-		PasswordHash: &passwordHash,
-		IsActive:     true,
-		RoleName:     cfg.role,
-	})
+	member, err := seedStaff(ctx, repo, cfg)
 	if err != nil {
 		log.Error("failed to seed staff member", slog.String("error", err.Error()))
 		os.Exit(1)
@@ -68,6 +55,26 @@ func main() {
 		slog.String("display_name", member.DisplayName),
 		slog.Any("roles", member.Roles),
 	)
+}
+
+func seedStaff(ctx context.Context, repo *staff.Repository, cfg seedConfig) (staff.StaffMember, error) {
+	hasher := platformauth.NewArgon2idHasher()
+	passwordHash, err := hasher.Hash(cfg.password)
+	if err != nil {
+		return staff.StaffMember{}, fmt.Errorf("hash password: %w", err)
+	}
+
+	member, err := repo.UpsertWithRole(ctx, staff.UpsertInput{
+		Email:        cfg.email,
+		DisplayName:  cfg.displayName,
+		PasswordHash: &passwordHash,
+		IsActive:     true,
+		RoleName:     cfg.role,
+	})
+	if err != nil {
+		return staff.StaffMember{}, fmt.Errorf("upsert staff member: %w", err)
+	}
+	return member, nil
 }
 
 func parseConfig(args []string, getenv func(string) string) (seedConfig, error) {

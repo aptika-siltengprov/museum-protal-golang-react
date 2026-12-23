@@ -82,7 +82,7 @@ describe('Auth session guard and sign-out', () => {
 		expect(router.state.location.search).toEqual({ redirect: '/admin?tab=overview' });
 	});
 
-	it('redirects already-authenticated /login access to /admin or safe ?redirect=', async () => {
+	it('redirects already-authenticated /login access to /admin when ?redirect= is unsafe', async () => {
 		const fetchMock = vi.fn<typeof globalThis.fetch>().mockImplementation(async (input) => {
 			const req = input as Request;
 			if (req.url === 'http://localhost/api/v1/auth/me') {
@@ -97,12 +97,34 @@ describe('Auth session guard and sign-out', () => {
 		expect(router.state.location.pathname).toBe('/admin');
 	});
 
-	it('navigates to safe ?redirect= on login and falls back to /admin for external URLs', async () => {
-		const user = userEvent.setup();
-		let authenticated = false;
+	it('redirects already-authenticated /login access to safe non-/admin ?redirect=', async () => {
 		const fetchMock = vi.fn<typeof globalThis.fetch>().mockImplementation(async (input) => {
 			const req = input as Request;
 			if (req.url === 'http://localhost/api/v1/auth/me') {
+				return jsonResponse(activeStaff, 200);
+			}
+			if (req.url === 'http://localhost/api/v1/health') {
+				return jsonResponse({ status: 'ok', database: 'up' }, 200);
+			}
+			return new Response(null, { status: 404 });
+		});
+
+		const { router } = renderApp('/login?redirect=%2F%3Ffrom%3Dlogin', fetchMock);
+
+		await waitFor(() => {
+			expect(router.state.location.pathname).toBe('/');
+			expect(router.state.location.searchStr).toBe('?from=login');
+		});
+	});
+
+	it('navigates to safe ?redirect= on login and falls back to /admin for external URLs without extra /auth/me fetch', async () => {
+		const user = userEvent.setup();
+		let authenticated = false;
+		let meCalls = 0;
+		const fetchMock = vi.fn<typeof globalThis.fetch>().mockImplementation(async (input) => {
+			const req = input as Request;
+			if (req.url === 'http://localhost/api/v1/auth/me') {
+				meCalls += 1;
 				return authenticated ? jsonResponse(activeStaff, 200) : jsonResponse({ status: 401 }, 401);
 			}
 			if (req.url === 'http://localhost/api/v1/auth/login' && req.method === 'POST') {
@@ -120,6 +142,7 @@ describe('Auth session guard and sign-out', () => {
 
 		expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
 		expect(router.state.location.pathname).toBe('/admin');
+		expect(meCalls).toBe(1);
 	});
 
 	it('navigates to safe non-/admin ?redirect= on login', async () => {

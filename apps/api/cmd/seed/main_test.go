@@ -1,10 +1,16 @@
 package main
 
 import (
+	"context"
+	"os"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"museum-portal/api/internal/modules/staff"
+	platformauth "museum-portal/api/internal/platform/auth"
 )
 
 func mapGetenv(values map[string]string) func(string) string {
@@ -89,4 +95,54 @@ func TestValidate(t *testing.T) {
 			assert.Contains(t, err.Error(), tc.errMsg)
 		})
 	}
+}
+
+func TestSeedStaff_CreatesAndIsIdempotent(t *testing.T) {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL not set; skipping PostgreSQL seed test")
+	}
+
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Skipf("DATABASE_URL unreachable (%v); skipping PostgreSQL seed test", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		t.Skipf("DATABASE_URL ping failed (%v); skipping PostgreSQL seed test", err)
+	}
+	t.Cleanup(pool.Close)
+
+	tx, err := pool.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	repo := staff.NewRepository(tx)
+	cfg := seedConfig{
+		databaseURL: dsn,
+		email:       "cli-seed-test@museum.org",
+		password:    "SeedPassword123!",
+		displayName: "Seed CLI Admin",
+		role:        "administrator",
+	}
+
+	created, err := seedStaff(ctx, repo, cfg)
+	require.NoError(t, err)
+	assert.Equal(t, cfg.email, created.Email)
+	assert.Equal(t, cfg.displayName, created.DisplayName)
+	assert.Equal(t, []string{"administrator"}, created.Roles)
+
+	rerun, err := seedStaff(ctx, repo, cfg)
+	require.NoError(t, err)
+	assert.Equal(t, created.ID, rerun.ID)
+	assert.Equal(t, created.Roles, rerun.Roles)
+
+	fetched, err := repo.GetByEmail(ctx, cfg.email)
+	require.NoError(t, err)
+	require.NotNil(t, fetched.PasswordHash)
+
+	ok, err := platformauth.NewArgon2idHasher().Verify(cfg.password, *fetched.PasswordHash)
+	require.NoError(t, err)
+	assert.True(t, ok)
 }

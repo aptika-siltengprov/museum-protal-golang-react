@@ -13,6 +13,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient } from '@/lib/api/client';
 import { LoginForm } from './login-form';
 
+function okStaffResponse() {
+	return new Response(
+		JSON.stringify({
+			id: '11111111-1111-1111-1111-111111111111',
+			email: 'curator@museum.org',
+			displayName: 'Ada Lovelace',
+			roles: ['curator']
+		}),
+		{ status: 200, headers: { 'Content-Type': 'application/json' } }
+	);
+}
+
 function renderWithRouter(fetchMock: typeof globalThis.fetch) {
 	const queryClient = new QueryClient({
 		defaultOptions: {
@@ -113,17 +125,7 @@ describe('LoginForm', () => {
 
 	it('submits valid credentials and navigates to /admin on success', async () => {
 		const user = userEvent.setup();
-		const fetchMock = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
-			new Response(
-				JSON.stringify({
-					id: '11111111-1111-1111-1111-111111111111',
-					email: 'curator@museum.org',
-					displayName: 'Ada Lovelace',
-					roles: ['curator']
-				}),
-				{ status: 200, headers: { 'Content-Type': 'application/json' } }
-			)
-		);
+		const fetchMock = vi.fn<typeof globalThis.fetch>().mockResolvedValue(okStaffResponse());
 		const { router } = renderWithRouter(fetchMock);
 
 		await user.type(await screen.findByLabelText('Email'), '  curator@museum.org  ');
@@ -193,34 +195,14 @@ describe('LoginForm', () => {
 		const submitButton = await screen.findByRole('button', { name: 'Signing in...' });
 		expect(submitButton).toBeDisabled();
 
-		resolveRequest(
-			new Response(
-				JSON.stringify({
-					id: '11111111-1111-1111-1111-111111111111',
-					email: 'curator@museum.org',
-					displayName: 'Ada Lovelace',
-					roles: ['curator']
-				}),
-				{ status: 200, headers: { 'Content-Type': 'application/json' } }
-			)
-		);
+		resolveRequest(okStaffResponse());
 
 		expect(await screen.findByText('Admin Workspace')).toBeInTheDocument();
 	});
 
 	it('sends stayLoggedIn: true when the Stay logged in switch is toggled on', async () => {
 		const user = userEvent.setup();
-		const fetchMock = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
-			new Response(
-				JSON.stringify({
-					id: '11111111-1111-1111-1111-111111111111',
-					email: 'curator@museum.org',
-					displayName: 'Ada Lovelace',
-					roles: ['curator']
-				}),
-				{ status: 200, headers: { 'Content-Type': 'application/json' } }
-			)
-		);
+		const fetchMock = vi.fn<typeof globalThis.fetch>().mockResolvedValue(okStaffResponse());
 		renderWithRouter(fetchMock);
 
 		await user.type(await screen.findByLabelText('Email'), 'curator@museum.org');

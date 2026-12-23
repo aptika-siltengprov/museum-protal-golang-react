@@ -1,10 +1,12 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { createRootRouteWithContext, HeadContent, Outlet, Scripts } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
+import type { apiClient as defaultApiClient } from '@/lib/api/client';
 import appCss from '../app.css?url';
 
 export interface RouterContext {
 	queryClient: QueryClient;
+	apiClient?: typeof defaultApiClient;
 }
 
 export const Route = createRootRouteWithContext<RouterContext>()({

@@ -10,6 +10,7 @@ const SessionStaffMemberIDKey = "staff_member_id"
 var (
 	// Returned when email, password, or Staff Member status prevents login.
 	ErrInvalidCredentials = errors.New("invalid email or password")
+	ErrUnauthorized       = errors.New("unauthorized")
 	ErrNotFound           = errors.New("staff member not found")
 )
 
@@ -32,4 +33,5 @@ type StaffRecord struct {
 
 type StaffReader interface {
 	GetByEmail(ctx context.Context, email string) (StaffRecord, error)
+	GetByID(ctx context.Context, id string) (StaffRecord, error)
 }

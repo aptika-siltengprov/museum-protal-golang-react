@@ -32,6 +32,14 @@ func (testStrictServer) PostAuthLogin(context.Context, openapi.PostAuthLoginRequ
 	return nil, errors.New("not implemented in health test")
 }
 
+func (testStrictServer) GetAuthMe(context.Context, openapi.GetAuthMeRequestObject) (openapi.GetAuthMeResponseObject, error) {
+	return nil, errors.New("not implemented in health test")
+}
+
+func (testStrictServer) PostAuthLogout(context.Context, openapi.PostAuthLogoutRequestObject) (openapi.PostAuthLogoutResponseObject, error) {
+	return nil, errors.New("not implemented in health test")
+}
+
 func TestGetHealth_OK(t *testing.T) {
 	h := health.NewHandler(stubPinger{}, "0.1.0")
 	router := httpserver.NewRouter(httpserver.Options{

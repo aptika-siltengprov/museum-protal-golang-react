@@ -29,3 +29,11 @@ export function extractProblemMessage(
 ): string {
 	return error?.detail?.trim() || error?.title?.trim() || fallback;
 }
+
+export function resolveSafeRedirect(raw?: string): string {
+	const value = raw?.trim();
+	if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\')) {
+		return '/admin';
+	}
+	return value;
+}

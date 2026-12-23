@@ -61,3 +61,26 @@ func (s *Service) Login(ctx context.Context, email, password string) (StaffRecor
 	}
 	return record, nil
 }
+
+func (s *Service) CurrentStaff(ctx context.Context, id string) (StaffRecord, error) {
+	if strings.TrimSpace(id) == "" {
+		return StaffRecord{}, ErrUnauthorized
+	}
+
+	record, err := s.staff.GetByID(ctx, id)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return StaffRecord{}, ErrUnauthorized
+		}
+		return StaffRecord{}, err
+	}
+
+	if !record.IsActive {
+		return StaffRecord{}, ErrUnauthorized
+	}
+
+	if record.Roles == nil {
+		record.Roles = []string{}
+	}
+	return record, nil
+}

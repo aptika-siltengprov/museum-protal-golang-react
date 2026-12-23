@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/alexedwards/scs/v2"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -20,10 +21,19 @@ import (
 
 type stubStaffReader struct {
 	byEmail map[string]auth.StaffRecord
+	byID    map[string]auth.StaffRecord
 }
 
-func (s stubStaffReader) GetByEmail(_ context.Context, email string) (auth.StaffRecord, error) {
+func (s *stubStaffReader) GetByEmail(_ context.Context, email string) (auth.StaffRecord, error) {
 	rec, ok := s.byEmail[email]
+	if !ok {
+		return auth.StaffRecord{}, auth.ErrNotFound
+	}
+	return rec, nil
+}
+
+func (s *stubStaffReader) GetByID(_ context.Context, id string) (auth.StaffRecord, error) {
+	rec, ok := s.byID[id]
 	if !ok {
 		return auth.StaffRecord{}, auth.ErrNotFound
 	}
@@ -38,12 +48,15 @@ func (testStrictServer) GetHealth(context.Context, openapi.GetHealthRequestObjec
 	return openapi.GetHealth200JSONResponse{}, nil
 }
 
-func newTestRouter(t *testing.T, records ...auth.StaffRecord) (http.Handler, *scs.SessionManager) {
+func newTestRouterWithStore(t *testing.T, records ...auth.StaffRecord) (http.Handler, *scs.SessionManager, *stubStaffReader) {
 	t.Helper()
 	byEmail := make(map[string]auth.StaffRecord, len(records))
+	byID := make(map[string]auth.StaffRecord, len(records))
 	for _, r := range records {
 		byEmail[r.Email] = r
+		byID[r.ID] = r
 	}
+	store := &stubStaffReader{byEmail: byEmail, byID: byID}
 
 	sm := scs.New()
 	sm.Cookie.Name = "museum_session"
@@ -52,14 +65,40 @@ func newTestRouter(t *testing.T, records ...auth.StaffRecord) (http.Handler, *sc
 	sm.Cookie.Path = "/"
 
 	verifier := platformauth.NewArgon2idHasher()
-	svc := auth.NewService(stubStaffReader{byEmail: byEmail}, verifier)
+	svc := auth.NewService(store, verifier)
 	handler := auth.NewHandler(svc, sm)
 
 	router := httpserver.NewRouter(httpserver.Options{
 		SessionManager: sm,
 		StrictServer:   &testStrictServer{Handler: handler},
 	})
+	return router, sm, store
+}
+
+func newTestRouter(t *testing.T, records ...auth.StaffRecord) (http.Handler, *scs.SessionManager) {
+	t.Helper()
+	router, sm, _ := newTestRouterWithStore(t, records...)
 	return router, sm
+}
+
+func getMe(router http.Handler, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
+
+func postLogout(router http.Handler, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
 }
 
 func postLogin(router http.Handler, body map[string]any, cookies ...*http.Cookie) *httptest.ResponseRecorder {
@@ -230,4 +269,116 @@ func TestPostAuthLogin_ValidationError422(t *testing.T) {
 			assert.Equal(t, int32(422), problem.Status)
 		})
 	}
+}
+
+func TestGetAuthMe_Unauthenticated401(t *testing.T) {
+	router, _ := newTestRouter(t)
+
+	rec := getMe(router)
+	require.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.Contains(t, rec.Header().Get("Content-Type"), httpserver.ProblemJSONContentType)
+
+	var problem openapi.ProblemDetails
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &problem))
+	assert.Equal(t, int32(401), problem.Status)
+}
+
+func TestGetAuthMe_ActiveSignedInStaffMember200(t *testing.T) {
+	hasher := platformauth.NewArgon2idHasher()
+	hash, err := hasher.Hash("SecretPass123!")
+	require.NoError(t, err)
+
+	router, _ := newTestRouter(t, auth.StaffRecord{
+		ID:           "11111111-1111-1111-1111-111111111111",
+		Email:        "curator@museum.org",
+		DisplayName:  "Ada Lovelace",
+		PasswordHash: &hash,
+		IsActive:     true,
+		Roles:        []string{"curator", "editor"},
+	})
+
+	loginRec := postLogin(router, map[string]any{
+		"email":    "curator@museum.org",
+		"password": "SecretPass123!",
+	})
+	require.Equal(t, http.StatusOK, loginRec.Code)
+	require.NotEmpty(t, loginRec.Result().Cookies())
+	sessionCookie := loginRec.Result().Cookies()[0]
+
+	rec := getMe(router, sessionCookie)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Header().Get("Content-Type"), "application/json")
+
+	var body openapi.StaffMember
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	assert.Equal(t, "11111111-1111-1111-1111-111111111111", body.Id.String())
+	assert.Equal(t, openapi_types.Email("curator@museum.org"), body.Email)
+	assert.Equal(t, "Ada Lovelace", body.DisplayName)
+	assert.Equal(t, []string{"curator", "editor"}, body.Roles)
+}
+
+func TestGetAuthMe_DeactivatedAfterLoginDestroysSession(t *testing.T) {
+	hasher := platformauth.NewArgon2idHasher()
+	hash, err := hasher.Hash("SecretPass123!")
+	require.NoError(t, err)
+
+	staffID := "11111111-1111-1111-1111-111111111111"
+	router, _, store := newTestRouterWithStore(t, auth.StaffRecord{
+		ID:           staffID,
+		Email:        "curator@museum.org",
+		DisplayName:  "Ada Lovelace",
+		PasswordHash: &hash,
+		IsActive:     true,
+		Roles:        []string{"curator"},
+	})
+
+	loginRec := postLogin(router, map[string]any{
+		"email":    "curator@museum.org",
+		"password": "SecretPass123!",
+	})
+	require.Equal(t, http.StatusOK, loginRec.Code)
+	sessionCookie := loginRec.Result().Cookies()[0]
+
+	rec := store.byID[staffID]
+	rec.IsActive = false
+	store.byID[staffID] = rec
+
+	deactivatedRec := getMe(router, sessionCookie)
+	require.Equal(t, http.StatusUnauthorized, deactivatedRec.Code)
+	assert.Contains(t, deactivatedRec.Header().Get("Content-Type"), httpserver.ProblemJSONContentType)
+
+	// Even if reactivated afterwards, the previous session must stay destroyed.
+	rec.IsActive = true
+	store.byID[staffID] = rec
+
+	afterReactivateRec := getMe(router, sessionCookie)
+	require.Equal(t, http.StatusUnauthorized, afterReactivateRec.Code)
+}
+
+func TestPostAuthLogout_DestroysSession204(t *testing.T) {
+	hasher := platformauth.NewArgon2idHasher()
+	hash, err := hasher.Hash("SecretPass123!")
+	require.NoError(t, err)
+
+	router, _ := newTestRouter(t, auth.StaffRecord{
+		ID:           "11111111-1111-1111-1111-111111111111",
+		Email:        "curator@museum.org",
+		DisplayName:  "Ada Lovelace",
+		PasswordHash: &hash,
+		IsActive:     true,
+		Roles:        []string{"curator"},
+	})
+
+	loginRec := postLogin(router, map[string]any{
+		"email":    "curator@museum.org",
+		"password": "SecretPass123!",
+	})
+	require.Equal(t, http.StatusOK, loginRec.Code)
+	sessionCookie := loginRec.Result().Cookies()[0]
+
+	logoutRec := postLogout(router, sessionCookie)
+	require.Equal(t, http.StatusNoContent, logoutRec.Code)
+
+	meRec := getMe(router, sessionCookie)
+	require.Equal(t, http.StatusUnauthorized, meRec.Code)
 }

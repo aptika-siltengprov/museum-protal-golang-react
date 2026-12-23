@@ -66,6 +66,36 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+  /auth/me:
+    get:
+      operationId: getAuthMe
+      summary: Get current authenticated Staff Member
+      description: Verifies the active session and returns the signed-in Staff Member.
+      tags:
+        - Auth
+      responses:
+        "200":
+          description: Active session found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffMember"
+        "401":
+          description: Unauthenticated or deactivated Staff Member
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+  /auth/logout:
+    post:
+      operationId: postAuthLogout
+      summary: Sign out the current Staff Member
+      description: Destroys the current server-side session.
+      tags:
+        - Auth
+      responses:
+        "204":
+          description: Session destroyed
 components:
   schemas:
     LoginRequest:

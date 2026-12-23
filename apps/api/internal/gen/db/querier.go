@@ -6,10 +6,18 @@ package db
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
+	AssignStaffMemberRole(ctx context.Context, arg AssignStaffMemberRoleParams) error
+	GetRoleByName(ctx context.Context, name string) (Role, error)
+	GetStaffMemberByEmail(ctx context.Context, email string) (StaffMember, error)
+	GetStaffMemberByID(ctx context.Context, id pgtype.UUID) (StaffMember, error)
+	ListRolesByStaffMemberID(ctx context.Context, staffMemberID pgtype.UUID) ([]Role, error)
 	PingDB(ctx context.Context) (int32, error)
+	UpsertStaffMember(ctx context.Context, arg UpsertStaffMemberParams) (StaffMember, error)
 }
 
 var _ Querier = (*Queries)(nil)

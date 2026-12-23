@@ -24,10 +24,18 @@ func (s stubPinger) Ping(_ context.Context) error {
 	return s.err
 }
 
+type testStrictServer struct {
+	*health.Handler
+}
+
+func (testStrictServer) PostAuthLogin(context.Context, openapi.PostAuthLoginRequestObject) (openapi.PostAuthLoginResponseObject, error) {
+	return nil, errors.New("not implemented in health test")
+}
+
 func TestGetHealth_OK(t *testing.T) {
 	h := health.NewHandler(stubPinger{}, "0.1.0")
 	router := httpserver.NewRouter(httpserver.Options{
-		StrictServer: h,
+		StrictServer: &testStrictServer{Handler: h},
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)
@@ -49,7 +57,7 @@ func TestGetHealth_OK(t *testing.T) {
 func TestGetHealth_DatabaseDown(t *testing.T) {
 	h := health.NewHandler(stubPinger{err: errors.New("connection refused")}, "0.1.0")
 	router := httpserver.NewRouter(httpserver.Options{
-		StrictServer: h,
+		StrictServer: &testStrictServer{Handler: h},
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)

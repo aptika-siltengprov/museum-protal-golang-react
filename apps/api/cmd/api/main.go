@@ -12,7 +12,10 @@ import (
 
 	"github.com/go-playground/validator/v10"
 
+	"museum-portal/api/internal/modules/auth"
 	"museum-portal/api/internal/modules/health"
+	"museum-portal/api/internal/modules/staff"
+	platformauth "museum-portal/api/internal/platform/auth"
 	"museum-portal/api/internal/platform/config"
 	"museum-portal/api/internal/platform/db"
 	"museum-portal/api/internal/platform/httpserver"
@@ -21,9 +24,37 @@ import (
 	"museum-portal/api/internal/platform/storage"
 )
 
+type (
+	healthHandler = health.Handler
+	authHandler   = auth.Handler
+)
+
 // apiServer composes module handlers implementing openapi.StrictServerInterface.
 type apiServer struct {
-	*health.Handler
+	*healthHandler
+	*authHandler
+}
+
+type staffReaderAdapter struct {
+	repo *staff.Repository
+}
+
+func (a staffReaderAdapter) GetByEmail(ctx context.Context, email string) (auth.StaffRecord, error) {
+	member, err := a.repo.GetByEmail(ctx, email)
+	if err != nil {
+		if errors.Is(err, staff.ErrNotFound) {
+			return auth.StaffRecord{}, auth.ErrNotFound
+		}
+		return auth.StaffRecord{}, err
+	}
+	return auth.StaffRecord{
+		ID:           member.ID,
+		Email:        member.Email,
+		DisplayName:  member.DisplayName,
+		PasswordHash: member.PasswordHash,
+		IsActive:     member.IsActive,
+		Roles:        member.Roles,
+	}, nil
 }
 
 func main() {
@@ -59,8 +90,13 @@ func main() {
 
 	sessionMgr := session.NewManager(pool, cfg.SessionCookieName, cfg.SessionLifetime(), cfg.SessionCookieSecure)
 
+	staffRepo := staff.NewRepository(pool)
+	passwordVerifier := platformauth.NewArgon2idHasher()
+	authSvc := auth.NewService(staffReaderAdapter{repo: staffRepo}, passwordVerifier)
+
 	server := &apiServer{
-		Handler: health.NewHandler(pool, cfg.AppVersion),
+		healthHandler: health.NewHandler(pool, cfg.AppVersion),
+		authHandler:   auth.NewHandler(authSvc, sessionMgr),
 	}
 
 	router := httpserver.NewRouter(httpserver.Options{

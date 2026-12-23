@@ -27,7 +27,7 @@ OAPI_CODEGEN_VERSION  ?= v2.4.1
 AIR_VERSION           ?= v1.61.7
 GOLANGCI_LINT_VERSION ?= v2.1.6
 
-.PHONY: help tools gen gen-api gen-db gen-web db-up db-down migrate-up migrate-down migrate-status dev-api dev-web test test-api test-web lint lint-api lint-web build
+.PHONY: help tools gen gen-api gen-db gen-web db-up db-down migrate-up migrate-down migrate-status seed dev-api dev-web test test-api test-web lint lint-api lint-web build
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -72,6 +72,9 @@ migrate-down: ## Roll back the latest Goose migration
 
 migrate-status: ## Show Goose migration status
 	$(GOOSE) -dir $(API_DIR)/db/migrations postgres "$(DATABASE_URL)" status
+
+seed: ## Seed an initial Staff Member (uses SEED_STAFF_* env vars)
+	cd $(API_DIR) && DATABASE_URL="$(DATABASE_URL)" go run ./cmd/seed
 
 dev-api: ## Run backend API with Air hot reload
 	cd $(API_DIR) && $(AIR) -c .air.toml

@@ -8,8 +8,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Role struct {
+	ID          pgtype.UUID `json:"id"`
+	Name        string      `json:"name"`
+	Description string      `json:"description"`
+}
+
 type Session struct {
 	Token  string             `json:"token"`
 	Data   []byte             `json:"data"`
 	Expiry pgtype.Timestamptz `json:"expiry"`
+}
+
+type StaffMember struct {
+	ID           pgtype.UUID        `json:"id"`
+	Email        string             `json:"email"`
+	DisplayName  string             `json:"display_name"`
+	PasswordHash pgtype.Text        `json:"password_hash"`
+	IsActive     bool               `json:"is_active"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+}
+
+type StaffMemberRole struct {
+	StaffMemberID pgtype.UUID `json:"staff_member_id"`
+	RoleID        pgtype.UUID `json:"role_id"`
 }

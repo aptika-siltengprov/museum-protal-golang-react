@@ -11,6 +11,8 @@ servers:
 tags:
   - name: System
     description: Operational and health endpoints
+  - name: Auth
+    description: Staff Member authentication and session endpoints
 paths:
   /health:
     get:
@@ -32,8 +34,77 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+  /auth/login:
+    post:
+      operationId: postAuthLogin
+      summary: Authenticate a Staff Member
+      description: Verifies Staff Member credentials and creates a session cookie.
+      tags:
+        - Auth
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Authentication succeeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffMember"
+        "401":
+          description: Invalid credentials or inactive Staff Member
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "422":
+          description: Validation error
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
 components:
   schemas:
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          example: curator@museum.org
+        password:
+          type: string
+          format: password
+        stayLoggedIn:
+          type: boolean
+          default: false
+    StaffMember:
+      type: object
+      required:
+        - id
+        - email
+        - displayName
+        - roles
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+          example:
+            - administrator
     HealthResponse:
       type: object
       required:

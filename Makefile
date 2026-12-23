@@ -89,8 +89,8 @@ test-web: ## Run frontend Vitest unit tests
 
 lint: lint-api lint-web ## Run backend and frontend linters/checks
 
-lint-api: ## Run golangci-lint and go vet on backend
-	cd $(API_DIR) && go vet ./... && $(GOLANGCI_LINT) run
+lint-api: ## Run golangci-lint on backend
+	cd $(API_DIR) && $(GOLANGCI_LINT) run
 
 lint-web: ## Run TypeScript typecheck, ESLint, and Prettier on frontend
 	pnpm --filter web check && pnpm --filter web lint

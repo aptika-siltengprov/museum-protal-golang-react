@@ -23,7 +23,7 @@ Reserve `useEffect` strictly for synchronizing with an external non-React system
 
 ### Domain feature structure
 
-Organize domain code in flat files under `apps/web/src/features/<domain>/` using names from `GLOSSARY.md` (see `docs/adr/0003-domain-module-architecture.md`):
+Organize domain code in flat files under `apps/web/src/features/<domain>/` using names from `GLOSSARY.md` (see `docs/adr/0003-domain-module-architecture.md`). Omit empty files for trivial features rather than creating pass-through boilerplate:
 
 - **`model.ts` (and `model.*.ts`)**: pure domain types, Zod schemas, and helpers. Must not import React, TanStack, `@/lib/api`, or `@/routes`.
 - **`queries.ts`**: TanStack Query options and mutations wrapping `@/lib/api`.
@@ -32,22 +32,18 @@ Organize domain code in flat files under `apps/web/src/features/<domain>/` using
 
 ### API client and stack
 
-- **Typed API calls**: call backend endpoints through the generated `openapi-fetch` / `openapi-react-query` helpers in `apps/web/src/lib/api/` using same-origin `/api/*` paths. Avoid raw `fetch` or hardcoded backend origins.
+- **Typed API calls**: call backend endpoints through `apiClient` / `$api` in `apps/web/src/lib/api/` (which handles browser same-origin `/api/*` and SSR `API_BASE_URL` centrally). Avoid raw `fetch` or hardcoded backend origins in routes and features.
 - **UI and utilities**: validate with `zod`, format dates with `date-fns`, style with Tailwind CSS 4 + `shadcn/ui`, and use `@remixicon/react` for icons.
-- **Use `shadcn/ui` as-is**: do not modify primitives under `apps/web/src/components/ui/` and do not override default component visual styles (colors, borders, padding, shadows, radii, typography, inline `style`) via `className` on `@/components/ui/*` components. Use built-in `variant` and `size` props, and apply layout/spacing through surrounding container elements or layout-only utilities (`w-*`, `m-*`, `flex-*`, `col-span-*`).
+- **Use `shadcn/ui` cleanly**: do not hand-edit files under `apps/web/src/components/ui/`. Prefer built-in `variant` and `size` props over ad-hoc visual overrides on interactive primitives; apply layout and container adjustments through utility classes or wrapper elements where needed.
 
 ## Backend (`apps/api/`)
 
-- **Flat-file domain modules and manual DI**: place feature code in isolated packages under `apps/api/internal/modules/<domain>/` using names from `GLOSSARY.md` and wire dependencies explicitly in `apps/api/cmd/api/main.go`. Avoid DI containers and package-level mutable state (see `docs/adr/0003-domain-module-architecture.md`).
+- **Flat-file domain modules and manual DI**: place feature code in isolated packages under `apps/api/internal/modules/<domain>/` using names from `GLOSSARY.md` and wire dependencies explicitly in `apps/api/cmd/api/main.go`. Avoid DI containers and package-level mutable state (see `docs/adr/0003-domain-module-architecture.md`). Omit layers that would be empty pass-throughs (for example, `health` only needs `handler.go`):
   - `domain.go` (`domain_*.go`): pure entities, value objects, invariants, sentinel errors, and repository interfaces (no `net/http`, `pgx`, `internal/gen/db`, or `internal/gen/openapi`).
-  - `service.go` (`service_*.go`): use cases depending only on domain types, repository interfaces, and `internal/platform/` seams (no `net/http`, `internal/gen/openapi`, or `internal/gen/db`).
+  - `service.go` (`service_*.go`): use cases depending only on domain types, repository interfaces, and `internal/platform/` seams (no `net/http`, `pgx`, `internal/gen/openapi`, or `internal/gen/db`).
   - `repo.go` (`repo_*.go`): maps `internal/gen/db` (`sqlc`) models to and from domain types.
-  - `handler.go` (`handler_*.go`): maps `internal/gen/openapi` DTOs to and from domain types and writes RFC 9457 errors via `httpserver.WriteProblem`.
+  - `handler.go` (`handler_*.go`): implements `openapi.StrictServerInterface`, mapping `internal/gen/openapi` DTOs to and from domain types and returning generated RFC 9457 `*ApplicationProblemPlusJSONResponse` structs on errors.
   - Modules never import another module's repository or query another module's tables directly.
 - **Explicit SQL**: define queries in `apps/api/db/queries/` for `sqlc` and schema changes as Goose migrations in `apps/api/db/migrations/`. Do not introduce an ORM.
-- **HTTP errors**: write error responses as RFC 9457 Problem Details via `httpserver.WriteProblem`.
-- **Platform seams**: route session management and file storage through `apps/api/internal/platform/` interfaces (`session`, `Storage`) so Beta-to-Production swaps stay isolated (see `docs/adr/0002-beta-auth-and-storage-seams.md`).
-
-## Stack scope
-
-- **Beta boundary**: keep implementations within the Active Beta stack in `docs/STACK.md`; introduce Production-deferred services or libraries (Keycloak, S3, Redis, River, etc.) only when the task explicitly asks for them.
+- **HTTP errors**: return generated RFC 9457 `*ApplicationProblemPlusJSONResponse` responses from strict OpenAPI handlers; use `httpserver.WriteProblem` for router and middleware errors.
+- **Platform seams**: use `apps/api/internal/platform/session` (`*scs.SessionManager`) for sessions and `apps/api/internal/platform/storage.Storage` (interface) for file uploads, and place future identity-provider verification behind an interface so Beta-to-Production swaps stay isolated (see `docs/adr/0002-beta-auth-and-storage-seams.md`).

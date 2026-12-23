@@ -8,27 +8,10 @@ We organize both backend (`apps/api`) and frontend (`apps/web`) around the domai
 
 ## Decision
 
-### Backend (`apps/api/internal/modules/<domain>/`)
+Both stacks organize feature code by domain concept with flat role-named files rather than layer subpackages (see `docs/agents/coding-standards.md` for the exact per-file import rules):
 
-Each domain lives in a single Go package with role-named flat files:
-
-- `domain.go` (and `domain_*.go`): entities, value objects, invariants, sentinel errors, and repository interfaces. Pure Go; no imports of `net/http`, `pgx`, `internal/gen/db`, or `internal/gen/openapi`.
-- `service.go` (and `service_*.go`): use cases orchestrating domain types, repository interfaces, and `internal/platform/` seams. No imports of `net/http`, `internal/gen/openapi`, or `internal/gen/db`.
-- `repo.go` (and `repo_*.go`): PostgreSQL adapter mapping `internal/gen/db` (`sqlc`) models to and from domain types.
-- `handler.go` (and `handler_*.go`): HTTP adapter mapping `internal/gen/openapi` DTOs to and from domain types and translating domain errors via `httpserver.WriteProblem`.
-
-Modules do not import each other's repositories or query another module's tables directly; cross-module collaboration happens through narrow interfaces wired in `apps/api/cmd/api/main.go`.
-
-### Frontend (`apps/web/src/features/<domain>/`)
-
-Each domain lives under `src/features/<domain>/` with flat files:
-
-- `model.ts` (and `model.*.ts`): pure domain types, Zod schemas, and domain helpers. No React, TanStack, `@/lib/api`, or `@/routes` imports.
-- `queries.ts`: TanStack Query options and mutations wrapping `@/lib/api`.
-- UI component files (e.g. `card.tsx`, `form.tsx`): feature-specific components.
-- `index.ts`: public entry point. External code (routes and other features) imports only from `@/features/<domain>`, never internal files.
-
-`src/routes/` stays thin: route definitions, TanStack Router `loader` prefetching, and page composition. Dependency flow is strictly one-way: `routes` -> `features` -> `lib`.
+- **Backend (`apps/api/internal/modules/<domain>/`)**: single Go package per domain using `domain*.go`, `service*.go`, `repo*.go`, and `handler*.go` (omitting empty layers for simple endpoints like `health`). Strict OpenAPI handlers return generated RFC 9457 `*ApplicationProblemPlusJSONResponse` structs; router/middleware errors use `httpserver.WriteProblem`. Cross-module collaboration goes through narrow interfaces wired in `apps/api/cmd/api/main.go`.
+- **Frontend (`apps/web/src/features/<domain>/`)**: flat files (`model.ts`, `queries.ts`, UI components, and `index.ts` as the public entry point) with thin `src/routes/` files and one-way dependency flow (`routes` -> `features` -> `lib`).
 
 ## Considered Options
 

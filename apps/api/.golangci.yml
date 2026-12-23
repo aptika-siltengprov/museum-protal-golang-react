@@ -31,6 +31,8 @@ linters:
           deny:
             - pkg: "net/http"
               desc: "service files must not depend on HTTP"
+            - pkg: "github.com/jackc/pgx/v5"
+              desc: "service files must depend on repository interfaces, not database drivers"
             - pkg: "museum-portal/api/internal/gen/openapi"
               desc: "service files must not depend on OpenAPI DTOs"
             - pkg: "museum-portal/api/internal/gen/db"

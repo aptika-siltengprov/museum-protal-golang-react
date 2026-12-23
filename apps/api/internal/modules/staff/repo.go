@@ -12,19 +12,22 @@ import (
 	gendb "museum-portal/api/internal/gen/db"
 )
 
-// Repository persists Staff Members and Roles in PostgreSQL via sqlc queries.
+type txBeginner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
 type Repository struct {
+	dbtx    gendb.DBTX
 	queries *gendb.Queries
 }
 
-// NewRepository constructs a staff Repository backed by the given sqlc DBTX (e.g. *pgxpool.Pool).
 func NewRepository(dbtx gendb.DBTX) *Repository {
 	return &Repository{
+		dbtx:    dbtx,
 		queries: gendb.New(dbtx),
 	}
 }
 
-// GetByEmail fetches a Staff Member and their assigned Role names by normalized email.
 func (r *Repository) GetByEmail(ctx context.Context, email string) (StaffMember, error) {
 	row, err := r.queries.GetStaffMemberByEmail(ctx, NormalizeEmail(email))
 	if err != nil {
@@ -33,10 +36,9 @@ func (r *Repository) GetByEmail(ctx context.Context, email string) (StaffMember,
 		}
 		return StaffMember{}, fmt.Errorf("get staff member by email: %w", err)
 	}
-	return r.hydrateRoles(ctx, row)
+	return hydrateRoles(ctx, r.queries, row)
 }
 
-// GetByID fetches a Staff Member and their assigned Role names by UUID string.
 func (r *Repository) GetByID(ctx context.Context, id string) (StaffMember, error) {
 	var pgID pgtype.UUID
 	if err := pgID.Scan(id); err != nil {
@@ -49,10 +51,9 @@ func (r *Repository) GetByID(ctx context.Context, id string) (StaffMember, error
 		}
 		return StaffMember{}, fmt.Errorf("get staff member by id: %w", err)
 	}
-	return r.hydrateRoles(ctx, row)
+	return hydrateRoles(ctx, r.queries, row)
 }
 
-// UpsertInput holds fields for creating or updating a Staff Member with a Role.
 type UpsertInput struct {
 	Email        string
 	DisplayName  string
@@ -61,9 +62,20 @@ type UpsertInput struct {
 	RoleName     string
 }
 
-// UpsertWithRole creates or updates a Staff Member by normalized email and assigns the given Role.
 func (r *Repository) UpsertWithRole(ctx context.Context, input UpsertInput) (StaffMember, error) {
-	role, err := r.queries.GetRoleByName(ctx, input.RoleName)
+	q := r.queries
+	var tx pgx.Tx
+	if b, ok := r.dbtx.(txBeginner); ok {
+		var err error
+		tx, err = b.Begin(ctx)
+		if err != nil {
+			return StaffMember{}, fmt.Errorf("begin transaction: %w", err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		q = r.queries.WithTx(tx)
+	}
+
+	role, err := q.GetRoleByName(ctx, input.RoleName)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return StaffMember{}, fmt.Errorf("role %q not found: %w", input.RoleName, ErrNotFound)
@@ -81,7 +93,7 @@ func (r *Repository) UpsertWithRole(ctx context.Context, input UpsertInput) (Sta
 		pwHash = pgtype.Text{String: *input.PasswordHash, Valid: true}
 	}
 
-	row, err := r.queries.UpsertStaffMember(ctx, gendb.UpsertStaffMemberParams{
+	row, err := q.UpsertStaffMember(ctx, gendb.UpsertStaffMemberParams{
 		ID:           newID,
 		Email:        NormalizeEmail(input.Email),
 		DisplayName:  input.DisplayName,
@@ -92,18 +104,28 @@ func (r *Repository) UpsertWithRole(ctx context.Context, input UpsertInput) (Sta
 		return StaffMember{}, fmt.Errorf("upsert staff member: %w", err)
 	}
 
-	if err := r.queries.AssignStaffMemberRole(ctx, gendb.AssignStaffMemberRoleParams{
+	if err := q.AssignStaffMemberRole(ctx, gendb.AssignStaffMemberRoleParams{
 		StaffMemberID: row.ID,
 		RoleID:        role.ID,
 	}); err != nil {
 		return StaffMember{}, fmt.Errorf("assign role %q: %w", input.RoleName, err)
 	}
 
-	return r.hydrateRoles(ctx, row)
+	member, err := hydrateRoles(ctx, q, row)
+	if err != nil {
+		return StaffMember{}, err
+	}
+
+	if tx != nil {
+		if err := tx.Commit(ctx); err != nil {
+			return StaffMember{}, fmt.Errorf("commit transaction: %w", err)
+		}
+	}
+	return member, nil
 }
 
-func (r *Repository) hydrateRoles(ctx context.Context, row gendb.StaffMember) (StaffMember, error) {
-	roleRows, err := r.queries.ListRolesByStaffMemberID(ctx, row.ID)
+func hydrateRoles(ctx context.Context, q *gendb.Queries, row gendb.StaffMember) (StaffMember, error) {
+	roleRows, err := q.ListRolesByStaffMemberID(ctx, row.ID)
 	if err != nil {
 		return StaffMember{}, fmt.Errorf("list roles for staff member: %w", err)
 	}

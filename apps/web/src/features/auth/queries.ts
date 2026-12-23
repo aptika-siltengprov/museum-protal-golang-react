@@ -14,7 +14,7 @@ export function loginMutationOptions(client = defaultApiClient) {
 			try {
 				result = await client.POST('/auth/login', {
 					body: {
-						email: input.email.trim(),
+						email: input.email,
 						password: input.password,
 						stayLoggedIn: false
 					}

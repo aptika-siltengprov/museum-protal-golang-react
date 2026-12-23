@@ -9,13 +9,11 @@ import (
 	platformauth "museum-portal/api/internal/platform/auth"
 )
 
-// Service orchestrates Staff Member authentication use cases.
 type Service struct {
 	staff    StaffReader
 	verifier platformauth.PasswordVerifier
 }
 
-// NewService constructs an auth Service.
 func NewService(staff StaffReader, verifier platformauth.PasswordVerifier) *Service {
 	return &Service{
 		staff:    staff,
@@ -23,13 +21,13 @@ func NewService(staff StaffReader, verifier platformauth.PasswordVerifier) *Serv
 	}
 }
 
-// Login validates credentials and returns the authenticated Staff Member projection.
 func (s *Service) Login(ctx context.Context, email, password string) (StaffRecord, error) {
 	normalizedEmail := strings.ToLower(strings.TrimSpace(email))
 	if normalizedEmail == "" {
 		return StaffRecord{}, ValidationError{Detail: "Email is required."}
 	}
-	if _, err := mail.ParseAddress(normalizedEmail); err != nil {
+	addr, err := mail.ParseAddress(normalizedEmail)
+	if err != nil || addr.Address != normalizedEmail {
 		return StaffRecord{}, ValidationError{Detail: "Email must be a valid email address."}
 	}
 	if password == "" {

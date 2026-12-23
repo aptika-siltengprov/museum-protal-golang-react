@@ -11,13 +11,11 @@ import (
 	"museum-portal/api/internal/gen/openapi"
 )
 
-// Handler implements OpenAPI authentication endpoints.
 type Handler struct {
 	service    *Service
 	sessionMgr *scs.SessionManager
 }
 
-// NewHandler constructs an auth Handler.
 func NewHandler(service *Service, sessionMgr *scs.SessionManager) *Handler {
 	return &Handler{
 		service:    service,
@@ -25,33 +23,16 @@ func NewHandler(service *Service, sessionMgr *scs.SessionManager) *Handler {
 	}
 }
 
-// PostAuthLogin implements the OpenAPI POST /api/v1/auth/login operation.
 func (h *Handler) PostAuthLogin(ctx context.Context, request openapi.PostAuthLoginRequestObject) (openapi.PostAuthLoginResponseObject, error) {
 	if request.Body == nil {
-		detail := "Request body is required."
-		instance := "/api/v1/auth/login"
-		return openapi.PostAuthLogin422ApplicationProblemPlusJSONResponse{
-			Type:     "https://museum-portal.local/problems/validation-error",
-			Title:    "Unprocessable Entity",
-			Status:   422,
-			Detail:   &detail,
-			Instance: &instance,
-		}, nil
+		return loginValidationProblem("Request body is required."), nil
 	}
 
 	record, err := h.service.Login(ctx, request.Body.Email, request.Body.Password)
 	if err != nil {
 		var valErr ValidationError
 		if errors.As(err, &valErr) {
-			detail := valErr.Detail
-			instance := "/api/v1/auth/login"
-			return openapi.PostAuthLogin422ApplicationProblemPlusJSONResponse{
-				Type:     "https://museum-portal.local/problems/validation-error",
-				Title:    "Unprocessable Entity",
-				Status:   422,
-				Detail:   &detail,
-				Instance: &instance,
-			}, nil
+			return loginValidationProblem(valErr.Detail), nil
 		}
 		if errors.Is(err, ErrInvalidCredentials) {
 			detail := "Invalid email or password."
@@ -77,15 +58,21 @@ func (h *Handler) PostAuthLogin(ctx context.Context, request openapi.PostAuthLog
 	}
 	h.sessionMgr.Put(ctx, SessionStaffMemberIDKey, record.ID)
 
-	roles := record.Roles
-	if roles == nil {
-		roles = []string{}
-	}
-
 	return openapi.PostAuthLogin200JSONResponse{
 		Id:          staffID,
 		Email:       openapi_types.Email(record.Email),
 		DisplayName: record.DisplayName,
-		Roles:       roles,
+		Roles:       record.Roles,
 	}, nil
+}
+
+func loginValidationProblem(detail string) openapi.PostAuthLogin422ApplicationProblemPlusJSONResponse {
+	instance := "/api/v1/auth/login"
+	return openapi.PostAuthLogin422ApplicationProblemPlusJSONResponse{
+		Type:     "https://museum-portal.local/problems/validation-error",
+		Title:    "Unprocessable Entity",
+		Status:   422,
+		Detail:   &detail,
+		Instance: &instance,
+	}
 }

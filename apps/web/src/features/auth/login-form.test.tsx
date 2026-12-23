@@ -166,4 +166,37 @@ describe('LoginForm', () => {
 			expect(router.state.location.pathname).toBe('/login');
 		});
 	});
+
+	it('disables the submit button and shows loading label while request is in flight', async () => {
+		const user = userEvent.setup();
+		let resolveRequest!: (res: Response) => void;
+		const fetchMock = vi.fn<typeof globalThis.fetch>().mockImplementation(
+			() =>
+				new Promise<Response>((resolve) => {
+					resolveRequest = resolve;
+				})
+		);
+		renderWithRouter(fetchMock);
+
+		await user.type(await screen.findByLabelText('Email'), 'curator@museum.org');
+		await user.type(screen.getByLabelText('Password'), 'SecretPass123!');
+		await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+		const submitButton = await screen.findByRole('button', { name: 'Signing in...' });
+		expect(submitButton).toBeDisabled();
+
+		resolveRequest(
+			new Response(
+				JSON.stringify({
+					id: '11111111-1111-1111-1111-111111111111',
+					email: 'curator@museum.org',
+					displayName: 'Ada Lovelace',
+					roles: ['curator']
+				}),
+				{ status: 200, headers: { 'Content-Type': 'application/json' } }
+			)
+		);
+
+		expect(await screen.findByText('Admin Workspace')).toBeInTheDocument();
+	});
 });

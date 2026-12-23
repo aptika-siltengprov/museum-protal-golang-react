@@ -217,6 +217,7 @@ func TestPostAuthLogin_ValidationError422(t *testing.T) {
 	}{
 		{name: "empty email", body: map[string]any{"email": "   ", "password": "secret"}},
 		{name: "malformed email", body: map[string]any{"email": "not-an-email", "password": "secret"}},
+		{name: "display name email", body: map[string]any{"email": "Alice <alice@museum.org>", "password": "secret"}},
 		{name: "empty password", body: map[string]any{"email": "staff@museum.org", "password": ""}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

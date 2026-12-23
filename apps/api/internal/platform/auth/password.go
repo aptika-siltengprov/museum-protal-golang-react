@@ -20,24 +20,19 @@ const (
 )
 
 var (
-	// ErrInvalidHash is returned when an encoded Argon2id hash cannot be parsed.
-	ErrInvalidHash = errors.New("invalid argon2id hash format")
-	// ErrIncompatibleVersion is returned when the hash version is not supported.
+	ErrInvalidHash         = errors.New("invalid argon2id hash format")
 	ErrIncompatibleVersion = errors.New("incompatible argon2id version")
 )
 
-// PasswordHasher hashes plaintext passwords for storage.
 type PasswordHasher interface {
 	Hash(password string) (string, error)
 }
 
-// PasswordVerifier verifies plaintext passwords against encoded hashes.
 type PasswordVerifier interface {
 	Verify(password, encodedHash string) (bool, error)
 	VerifyDummy(password string) error
 }
 
-// Argon2idParams configures Argon2id cost parameters.
 type Argon2idParams struct {
 	Memory      uint32
 	Iterations  uint32
@@ -46,13 +41,11 @@ type Argon2idParams struct {
 	KeyLength   uint32
 }
 
-// Argon2idHasher implements PasswordHasher and PasswordVerifier using Argon2id.
 type Argon2idHasher struct {
 	params    Argon2idParams
 	dummyHash string
 }
 
-// NewArgon2idHasher constructs an Argon2idHasher with OWASP-recommended defaults.
 func NewArgon2idHasher() *Argon2idHasher {
 	params := Argon2idParams{
 		Memory:      defaultMemory,
@@ -67,7 +60,6 @@ func NewArgon2idHasher() *Argon2idHasher {
 	}
 }
 
-// Hash produces a PHC-formatted Argon2id hash with a fresh cryptographic salt.
 func (h *Argon2idHasher) Hash(password string) (string, error) {
 	salt := make([]byte, h.params.SaltLength)
 	if _, err := rand.Read(salt); err != nil {
@@ -77,7 +69,6 @@ func (h *Argon2idHasher) Hash(password string) (string, error) {
 	return encodeHash(h.params, salt, key), nil
 }
 
-// Verify checks a plaintext password against a PHC-formatted Argon2id hash in constant time.
 func (h *Argon2idHasher) Verify(password, encodedHash string) (bool, error) {
 	params, salt, expectedKey, err := decodeHash(encodedHash)
 	if err != nil {

@@ -22,8 +22,12 @@ type seedConfig struct {
 }
 
 func main() {
-	cfg := parseFlags()
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	cfg, err := parseConfig(os.Args[1:], os.Getenv)
+	if err != nil {
+		log.Error("failed to parse seed flags", slog.String("error", err.Error()))
+		os.Exit(1)
+	}
 
 	if err := validate(cfg); err != nil {
 		log.Error("invalid seed configuration", slog.String("error", err.Error()))
@@ -66,19 +70,22 @@ func main() {
 	)
 }
 
-func parseFlags() seedConfig {
+func parseConfig(args []string, getenv func(string) string) (seedConfig, error) {
 	var cfg seedConfig
-	flag.StringVar(&cfg.databaseURL, "database-url", os.Getenv("DATABASE_URL"), "PostgreSQL connection URL (env: DATABASE_URL)")
-	flag.StringVar(&cfg.email, "email", os.Getenv("SEED_STAFF_EMAIL"), "Staff Member email (env: SEED_STAFF_EMAIL)")
-	flag.StringVar(&cfg.password, "password", os.Getenv("SEED_STAFF_PASSWORD"), "Staff Member password (env: SEED_STAFF_PASSWORD)")
-	flag.StringVar(&cfg.displayName, "display-name", envOrDefault("SEED_STAFF_DISPLAY_NAME", "Museum Administrator"), "Staff Member display name (env: SEED_STAFF_DISPLAY_NAME)")
-	flag.StringVar(&cfg.role, "role", envOrDefault("SEED_STAFF_ROLE", "administrator"), "Staff Member role (env: SEED_STAFF_ROLE)")
-	flag.Parse()
+	fs := flag.NewFlagSet("seed", flag.ContinueOnError)
+	fs.StringVar(&cfg.databaseURL, "database-url", getenv("DATABASE_URL"), "PostgreSQL connection URL (env: DATABASE_URL)")
+	fs.StringVar(&cfg.email, "email", getenv("SEED_STAFF_EMAIL"), "Staff Member email (env: SEED_STAFF_EMAIL)")
+	fs.StringVar(&cfg.password, "password", getenv("SEED_STAFF_PASSWORD"), "Staff Member password (env: SEED_STAFF_PASSWORD)")
+	fs.StringVar(&cfg.displayName, "display-name", envOrDefault(getenv, "SEED_STAFF_DISPLAY_NAME", "Museum Administrator"), "Staff Member display name (env: SEED_STAFF_DISPLAY_NAME)")
+	fs.StringVar(&cfg.role, "role", envOrDefault(getenv, "SEED_STAFF_ROLE", "administrator"), "Staff Member role (env: SEED_STAFF_ROLE)")
+	if err := fs.Parse(args); err != nil {
+		return seedConfig{}, err
+	}
 
 	cfg.email = staff.NormalizeEmail(cfg.email)
 	cfg.displayName = strings.TrimSpace(cfg.displayName)
 	cfg.role = strings.ToLower(strings.TrimSpace(cfg.role))
-	return cfg
+	return cfg, nil
 }
 
 func validate(cfg seedConfig) error {
@@ -100,8 +107,8 @@ func validate(cfg seedConfig) error {
 	return nil
 }
 
-func envOrDefault(key, fallback string) string {
-	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+func envOrDefault(getenv func(string) string, key, fallback string) string {
+	if v := strings.TrimSpace(getenv(key)); v != "" {
 		return v
 	}
 	return fallback

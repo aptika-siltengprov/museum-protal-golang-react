@@ -4,7 +4,7 @@ Issues live as **Tasks** (with **Subtasks**) in MeeAtWork, via the `meeatwork` s
 
 ## Resolving the Project
 
-Match the basename of `git rev-parse --show-toplevel` (`museum-protal-golang-svelte`) exactly against `GET /api/projects`. Require one match. If none or several, ask the user.
+Match the basename of `git rev-parse --show-toplevel` (`museum-protal-golang-react`) exactly against `GET /api/projects`. Require one match. If none or several, ask the user.
 
 ## Conventions
 

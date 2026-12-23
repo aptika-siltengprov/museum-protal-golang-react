@@ -1,10 +1,16 @@
 import tailwindcss from '@tailwindcss/vite';
-import { sveltekit } from '@sveltejs/kit/vite';
+import { tanstackStart } from '@tanstack/react-start/plugin/vite';
+import viteReact from '@vitejs/plugin-react';
+import { nitro } from 'nitro/vite';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-	plugins: [tailwindcss(), sveltekit()],
+	resolve: {
+		tsconfigPaths: true
+	},
+	plugins: [tailwindcss(), tanstackStart(), viteReact(), nitro()],
 	server: {
+		port: process.env.WEB_PORT ? Number(process.env.WEB_PORT) : 5173,
 		proxy: {
 			'/api': {
 				target: process.env.API_BASE_URL ?? 'http://localhost:8080',
@@ -13,7 +19,8 @@ export default defineConfig({
 		}
 	},
 	test: {
-		include: ['src/**/*.{test,spec}.{js,ts}'],
-		environment: 'node'
+		include: ['src/**/*.{test,spec}.{ts,tsx}'],
+		environment: 'jsdom',
+		setupFiles: ['./src/test/setup.ts']
 	}
 });

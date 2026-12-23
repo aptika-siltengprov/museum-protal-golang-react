@@ -6,10 +6,12 @@
 .env.*
 !.env.example
 
-# Node / SvelteKit
+# Node / TanStack Start
 node_modules/
-apps/web/.svelte-kit/
-apps/web/build/
+apps/web/.output/
+apps/web/.nitro/
+apps/web/.tanstack/
+apps/web/dist/
 apps/web/coverage/
 
 # Go build / air artifacts

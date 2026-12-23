@@ -19,13 +19,14 @@ This document records the active **Beta** stack scaffolded in this repository an
 | Queries / Migrations | `sqlc` + `Goose` | Explicit SQL in `apps/api/db/` |
 | Sessions | `alexedwards/scs` (`pgxstore`) | Server-side sessions stored in PostgreSQL |
 | File Storage | Local disk behind `Storage` interface | `apps/api/internal/platform/storage` |
-| Frontend Framework | SvelteKit + Svelte 5 (Runes) | TypeScript strict mode, `@sveltejs/adapter-node` |
-| Styling & UI | Tailwind CSS 4 + `shadcn-svelte` | Phosphor Icons (`phosphor-svelte`) |
+| Frontend Framework | TanStack Start + React 19 (SSR via Nitro) | TypeScript strict mode, TanStack Router file-based routing |
+| Styling & UI | Tailwind CSS 4 + `shadcn/ui` | Remix Icon (`@remixicon/react`) |
+| Server State / Queries | TanStack Query v5 + `@tanstack/react-router-ssr-query` | Automatic SSR dehydration/hydration |
 | Validation / Dates | Zod + `date-fns` | Shared client/server validation & formatting |
-| API Client (FE) | `openapi-fetch` + `openapi-typescript` | Same-origin `/api/*` via Vite dev proxy |
+| API Client (FE) | `openapi-fetch` + `openapi-react-query` + `openapi-typescript` | Same-origin `/api/*` via Vite dev proxy |
 | Backend Tests & Lint | `testing`, `testify`, `httptest`, `-race`, `golangci-lint` | Pinned in repo-local `.bin/` via `make tools` |
-| Frontend Tests & Lint | Vitest, `svelte-check`, ESLint, Prettier | Run via `pnpm --filter web ...` |
-| Hot Reload | Air (Go) + Vite (SvelteKit) | Configured in `apps/api/.air.toml` and `apps/web/vite.config.ts` |
+| Frontend Tests & Lint | Vitest, Testing Library (`@testing-library/react`), `tsc --noEmit`, ESLint, Prettier | Run via `pnpm --filter web ...` |
+| Hot Reload | Air (Go) + Vite 8 (TanStack Start) | Configured in `apps/api/.air.toml` and `apps/web/vite.config.ts` |
 
 ## Deferred to Production / Later Feature Slices
 
@@ -37,7 +38,7 @@ This document records the active **Beta** stack scaffolded in this repository an
 | Background Jobs | River | When introducing async jobs or scheduled publishing |
 | Distributed Cache | Redis / Valkey + SSR response caching | When traffic justifies shared caching |
 | Search Engine | PostgreSQL FTS + `pg_trgm` (later Meilisearch if needed) | First search feature slice |
-| Rich Text & Forms | Tiptap, Superforms, `bluemonday` | First Admin CMS slice (**Article** / **Exhibition** editing) |
+| Rich Text & Forms | `@tiptap/react`, `react-hook-form` + `@hookform/resolvers`, `@tanstack/react-table`, `bluemonday` | First Admin CMS slice (**Article** / **Exhibition** editing) |
 | i18n | Paraglide JS | When multi-language support is required (Beta is single-language) |
 | Observability | Sentry, OpenTelemetry, Pino, Prometheus/Grafana/Loki/Tempo | Production hardening |
 | Extended Testing | Testcontainers, Mockery, Go Fuzzing, Playwright, MSW, k6, Lighthouse CI, axe-core | As feature slices and CI mature |

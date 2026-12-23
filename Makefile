@@ -76,7 +76,7 @@ migrate-status: ## Show Goose migration status
 dev-api: ## Run backend API with Air hot reload
 	cd $(API_DIR) && $(AIR) -c .air.toml
 
-dev-web: ## Run frontend SvelteKit dev server
+dev-web: ## Run frontend TanStack Start dev server
 	pnpm --filter web dev
 
 test: test-api test-web ## Run backend and frontend tests
@@ -92,7 +92,7 @@ lint: lint-api lint-web ## Run backend and frontend linters/checks
 lint-api: ## Run golangci-lint and go vet on backend
 	cd $(API_DIR) && go vet ./... && $(GOLANGCI_LINT) run
 
-lint-web: ## Run svelte-check and ESLint on frontend
+lint-web: ## Run TypeScript typecheck, ESLint, and Prettier on frontend
 	pnpm --filter web check && pnpm --filter web lint
 
 build: ## Build backend binary and frontend bundle

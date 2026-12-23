@@ -1,6 +1,6 @@
 # Modular monolith with contract-first OpenAPI and sqlc
 
-We build the Museum Portal as a monorepo (`apps/api` in Go, `apps/web` in SvelteKit) with a modular monolith backend and `api/openapi.yaml` as the single API contract, generating server stubs via `oapi-codegen` and TypeScript types/clients via `openapi-typescript` + `openapi-fetch`. Database access uses `pgx/v5` + `sqlc` + `Goose` migrations rather than an ORM so SQL stays explicit, type-safe, and easy to optimize for PostgreSQL features like FTS and `pg_trgm`.
+We build the Museum Portal as a monorepo (`apps/api` in Go, `apps/web` in TanStack Start / React) with a modular monolith backend and `api/openapi.yaml` as the single API contract, generating server stubs via `oapi-codegen` and TypeScript types/clients via `openapi-typescript` + `openapi-fetch`. Database access uses `pgx/v5` + `sqlc` + `Goose` migrations rather than an ORM so SQL stays explicit, type-safe, and easy to optimize for PostgreSQL features like FTS and `pg_trgm`.
 
 ## Considered Options
 

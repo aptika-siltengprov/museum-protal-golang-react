@@ -1,7 +1,10 @@
-.svelte-kit
-build
+.output
+.nitro
+.tanstack
+dist
 coverage
 node_modules
+src/routeTree.gen.ts
 src/lib/api/schema.d.ts
 package.json
 pnpm-lock.yaml

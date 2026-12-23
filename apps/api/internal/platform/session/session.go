@@ -10,13 +10,16 @@ import (
 )
 
 // NewManager configures an scs session manager backed by PostgreSQL.
-func NewManager(pool *pgxpool.Pool, cookieName string, lifetime time.Duration, secure bool) *scs.SessionManager {
+// Cookies default to non-persistent browser-session cookies; persistent
+// sessions opt in per request via RememberMe(ctx, true) up to rememberLifetime.
+func NewManager(pool *pgxpool.Pool, cookieName string, rememberLifetime time.Duration, secure bool) *scs.SessionManager {
 	sm := scs.New()
 	sm.Store = pgxstore.New(pool)
-	sm.Lifetime = lifetime
+	sm.Lifetime = rememberLifetime
 	sm.Cookie.Name = cookieName
 	sm.Cookie.HttpOnly = true
 	sm.Cookie.SameSite = http.SameSiteLaxMode
+	sm.Cookie.Persist = false
 	sm.Cookie.Secure = secure
 	sm.Cookie.Path = "/"
 	return sm

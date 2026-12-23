@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { apiClient as defaultApiClient } from '@/lib/api/client';
 import { loginSchema, type StaffMember } from './model';
 import { authKeys, loginMutationOptions } from './queries';
@@ -23,6 +24,7 @@ export function LoginForm({ client = defaultApiClient, onSuccess }: LoginFormPro
 	const queryClient = useQueryClient();
 	const [email, setEmail] = useState('');
 	const [password, setPassword] = useState('');
+	const [stayLoggedIn, setStayLoggedIn] = useState(false);
 	const [showPassword, setShowPassword] = useState(false);
 	const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
@@ -36,7 +38,7 @@ export function LoginForm({ client = defaultApiClient, onSuccess }: LoginFormPro
 
 	function handleSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
-		const parsed = loginSchema.safeParse({ email, password });
+		const parsed = loginSchema.safeParse({ email, password, stayLoggedIn });
 		if (!parsed.success) {
 			const nextErrors: FieldErrors = {};
 			for (const issue of parsed.error.issues) {
@@ -139,6 +141,18 @@ export function LoginForm({ client = defaultApiClient, onSuccess }: LoginFormPro
 							{fieldErrors.password}
 						</p>
 					) : null}
+				</div>
+
+				<div className="flex items-center gap-2">
+					<Switch
+						id="stay-logged-in"
+						checked={stayLoggedIn}
+						onCheckedChange={setStayLoggedIn}
+						disabled={loginMutation.isPending}
+					/>
+					<Label htmlFor="stay-logged-in" className="font-normal">
+						Stay logged in
+					</Label>
 				</div>
 
 				<Button type="submit" className="w-full" disabled={loginMutation.isPending}>

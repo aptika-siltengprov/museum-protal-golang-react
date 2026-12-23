@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/alexedwards/scs/v2"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -11,16 +12,44 @@ import (
 	"museum-portal/api/internal/gen/openapi"
 )
 
-type Handler struct {
-	service    *Service
-	sessionMgr *scs.SessionManager
+const defaultSessionLifetime = 24 * time.Hour
+
+type HandlerOption func(*Handler)
+
+func WithSessionLifetime(d time.Duration) HandlerOption {
+	return func(h *Handler) {
+		if d > 0 {
+			h.sessionLifetime = d
+		}
+	}
 }
 
-func NewHandler(service *Service, sessionMgr *scs.SessionManager) *Handler {
-	return &Handler{
-		service:    service,
-		sessionMgr: sessionMgr,
+func WithClock(now func() time.Time) HandlerOption {
+	return func(h *Handler) {
+		if now != nil {
+			h.now = now
+		}
 	}
+}
+
+type Handler struct {
+	service         *Service
+	sessionMgr      *scs.SessionManager
+	sessionLifetime time.Duration
+	now             func() time.Time
+}
+
+func NewHandler(service *Service, sessionMgr *scs.SessionManager, opts ...HandlerOption) *Handler {
+	h := &Handler{
+		service:         service,
+		sessionMgr:      sessionMgr,
+		sessionLifetime: defaultSessionLifetime,
+		now:             time.Now,
+	}
+	for _, opt := range opts {
+		opt(h)
+	}
+	return h
 }
 
 func (h *Handler) PostAuthLogin(ctx context.Context, request openapi.PostAuthLoginRequestObject) (openapi.PostAuthLoginResponseObject, error) {
@@ -50,7 +79,15 @@ func (h *Handler) PostAuthLogin(ctx context.Context, request openapi.PostAuthLog
 	if err := h.sessionMgr.RenewToken(ctx); err != nil {
 		return nil, fmt.Errorf("renew session token: %w", err)
 	}
+	stayLoggedIn := request.Body.StayLoggedIn != nil && *request.Body.StayLoggedIn
+	h.sessionMgr.RememberMe(ctx, stayLoggedIn)
 	h.sessionMgr.Put(ctx, SessionStaffMemberIDKey, record.ID)
+	if stayLoggedIn {
+		h.sessionMgr.Remove(ctx, SessionExpiresAtKey)
+	} else {
+		expiresAt := h.now().UTC().Add(h.sessionLifetime).Unix()
+		h.sessionMgr.Put(ctx, SessionExpiresAtKey, expiresAt)
+	}
 
 	return openapi.PostAuthLogin200JSONResponse(resp), nil
 }
@@ -61,6 +98,18 @@ func (h *Handler) GetAuthMe(ctx context.Context, _ openapi.GetAuthMeRequestObjec
 		return openapi.GetAuthMe401ApplicationProblemPlusJSONResponse(
 			unauthorizedProblem("Authentication required.", "/api/v1/auth/me"),
 		), nil
+	}
+
+	if h.sessionMgr.Exists(ctx, SessionExpiresAtKey) {
+		expiresAt := h.sessionMgr.GetInt64(ctx, SessionExpiresAtKey)
+		if h.now().UTC().Unix() > expiresAt {
+			if destroyErr := h.sessionMgr.Destroy(ctx); destroyErr != nil {
+				return nil, fmt.Errorf("destroy session: %w", destroyErr)
+			}
+			return openapi.GetAuthMe401ApplicationProblemPlusJSONResponse(
+				unauthorizedProblem("Authentication required.", "/api/v1/auth/me"),
+			), nil
+		}
 	}
 
 	record, err := h.service.CurrentStaff(ctx, rawID)

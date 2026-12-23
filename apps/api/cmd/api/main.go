@@ -97,7 +97,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	sessionMgr := session.NewManager(pool, cfg.SessionCookieName, cfg.SessionLifetime(), cfg.SessionCookieSecure)
+	sessionMgr := session.NewManager(pool, cfg.SessionCookieName, cfg.SessionRememberLifetime(), cfg.SessionCookieSecure)
 
 	staffRepo := staff.NewRepository(pool)
 	passwordVerifier := platformauth.NewArgon2idHasher()
@@ -105,7 +105,7 @@ func main() {
 
 	server := &apiServer{
 		healthHandler: health.NewHandler(pool, cfg.AppVersion),
-		authHandler:   auth.NewHandler(authSvc, sessionMgr),
+		authHandler:   auth.NewHandler(authSvc, sessionMgr, auth.WithSessionLifetime(cfg.SessionLifetime())),
 	}
 
 	router := httpserver.NewRouter(httpserver.Options{

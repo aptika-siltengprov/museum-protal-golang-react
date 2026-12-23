@@ -21,9 +21,10 @@ type Config struct {
 	StorageLocalDir      string `envconfig:"STORAGE_LOCAL_DIR" default:"./uploads"`
 	StoragePublicBaseURL string `envconfig:"STORAGE_PUBLIC_BASE_URL" default:"/uploads"`
 
-	SessionCookieName    string `envconfig:"SESSION_COOKIE_NAME" default:"museum_session"`
-	SessionLifetimeHours int    `envconfig:"SESSION_LIFETIME_HOURS" default:"24"`
-	SessionCookieSecure  bool   `envconfig:"SESSION_COOKIE_SECURE" default:"false"`
+	SessionCookieName            string `envconfig:"SESSION_COOKIE_NAME" default:"museum_session"`
+	SessionLifetimeHours         int    `envconfig:"SESSION_LIFETIME_HOURS" default:"24"`
+	SessionRememberLifetimeHours int    `envconfig:"SESSION_REMEMBER_LIFETIME_HOURS" default:"720"`
+	SessionCookieSecure          bool   `envconfig:"SESSION_COOKIE_SECURE" default:"false"`
 
 	OpenAPISpecPath string `envconfig:"OPENAPI_SPEC_PATH" default:"../../api/openapi.yaml"`
 }
@@ -42,12 +43,20 @@ func (c Config) Addr() string {
 	return fmt.Sprintf("%s:%d", c.APIHost, c.APIPort)
 }
 
-// SessionLifetime returns the configured session duration.
+// SessionLifetime returns the configured server-side cap for non-persistent sessions.
 func (c Config) SessionLifetime() time.Duration {
 	if c.SessionLifetimeHours <= 0 {
 		return 24 * time.Hour
 	}
 	return time.Duration(c.SessionLifetimeHours) * time.Hour
+}
+
+// SessionRememberLifetime returns the configured lifetime for persistent sessions.
+func (c Config) SessionRememberLifetime() time.Duration {
+	if c.SessionRememberLifetimeHours <= 0 {
+		return 720 * time.Hour
+	}
+	return time.Duration(c.SessionRememberLifetimeHours) * time.Hour
 }
 
 // IsProduction reports whether the server is running in production mode.

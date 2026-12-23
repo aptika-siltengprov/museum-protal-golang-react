@@ -41,7 +41,7 @@ export function loginMutationOptions(client = defaultApiClient) {
 					body: {
 						email: input.email,
 						password: input.password,
-						stayLoggedIn: false
+						stayLoggedIn: input.stayLoggedIn
 					}
 				});
 			} catch {

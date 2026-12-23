@@ -29,6 +29,7 @@ func NewRouter(opts Options) http.Handler {
 		r.Use(AccessLogger(opts.Logger))
 	}
 	r.Use(middleware.Recoverer)
+	r.Use(crossOriginProtection().Handler)
 
 	if opts.SessionManager != nil {
 		r.Use(opts.SessionManager.LoadAndSave)

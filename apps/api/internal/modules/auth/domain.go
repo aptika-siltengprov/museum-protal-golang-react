@@ -5,7 +5,10 @@ import (
 	"errors"
 )
 
-const SessionStaffMemberIDKey = "staff_member_id"
+const (
+	SessionStaffMemberIDKey = "staff_member_id"
+	SessionExpiresAtKey     = "session_expires_at"
+)
 
 var (
 	// Returned when email, password, or Staff Member status prevents login.

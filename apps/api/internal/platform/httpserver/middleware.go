@@ -8,6 +8,20 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 )
 
+func crossOriginProtection() *http.CrossOriginProtection {
+	cop := http.NewCrossOriginProtection()
+	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		WriteProblem(w, ProblemDetails{
+			Type:     "https://museum-portal.local/problems/forbidden",
+			Title:    "Forbidden",
+			Status:   http.StatusForbidden,
+			Detail:   "Cross-origin request blocked.",
+			Instance: r.URL.Path,
+		})
+	}))
+	return cop
+}
+
 // SecurityHeaders adds baseline HTTP security headers suitable for Beta and Production.
 func SecurityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

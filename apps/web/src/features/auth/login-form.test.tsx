@@ -62,6 +62,10 @@ describe('LoginForm', () => {
 		expect(screen.getByText('Sign in with your staff credentials')).toBeInTheDocument();
 		expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'email');
 		expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password');
+		expect(screen.getByRole('switch', { name: 'Stay logged in' })).toHaveAttribute(
+			'aria-checked',
+			'false'
+		);
 		expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
 
 		expect(screen.queryByText(/sign up/i)).not.toBeInTheDocument();
@@ -198,5 +202,44 @@ describe('LoginForm', () => {
 		);
 
 		expect(await screen.findByText('Admin Workspace')).toBeInTheDocument();
+	});
+
+	it('sends stayLoggedIn: true when the Stay logged in switch is toggled on', async () => {
+		const user = userEvent.setup();
+		const fetchMock = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+			new Response(
+				JSON.stringify({
+					id: '11111111-1111-1111-1111-111111111111',
+					email: 'curator@museum.org',
+					displayName: 'Ada Lovelace',
+					roles: ['curator']
+				}),
+				{ status: 200, headers: { 'Content-Type': 'application/json' } }
+			)
+		);
+		renderWithRouter(fetchMock);
+
+		await user.type(await screen.findByLabelText('Email'), 'curator@museum.org');
+		await user.type(screen.getByLabelText('Password'), 'SecretPass123!');
+
+		const stayLoggedInSwitch = screen.getByRole('switch', { name: 'Stay logged in' });
+		expect(stayLoggedInSwitch).toHaveAttribute('aria-checked', 'false');
+		await user.click(stayLoggedInSwitch);
+		expect(stayLoggedInSwitch).toHaveAttribute('aria-checked', 'true');
+
+		await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+		expect(await screen.findByText('Admin Workspace')).toBeInTheDocument();
+		const calledReq = fetchMock.mock.calls[0]?.[0] as Request;
+		const sentBody = (await calledReq.json()) as {
+			email: string;
+			password: string;
+			stayLoggedIn: boolean;
+		};
+		expect(sentBody).toEqual({
+			email: 'curator@museum.org',
+			password: 'SecretPass123!',
+			stayLoggedIn: true
+		});
 	});
 });

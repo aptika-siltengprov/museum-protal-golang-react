@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/alexedwards/scs/v2"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -48,7 +49,7 @@ func (testStrictServer) GetHealth(context.Context, openapi.GetHealthRequestObjec
 	return openapi.GetHealth200JSONResponse{}, nil
 }
 
-func newTestRouterWithStore(t *testing.T, records ...auth.StaffRecord) (http.Handler, *scs.SessionManager, *stubStaffReader) {
+func newTestRouterWithClock(t *testing.T, now func() time.Time, records ...auth.StaffRecord) (http.Handler, *scs.SessionManager, *stubStaffReader) {
 	t.Helper()
 	byEmail := make(map[string]auth.StaffRecord, len(records))
 	byID := make(map[string]auth.StaffRecord, len(records))
@@ -59,20 +60,27 @@ func newTestRouterWithStore(t *testing.T, records ...auth.StaffRecord) (http.Han
 	store := &stubStaffReader{byEmail: byEmail, byID: byID}
 
 	sm := scs.New()
+	sm.Lifetime = 720 * time.Hour
 	sm.Cookie.Name = "museum_session"
 	sm.Cookie.HttpOnly = true
 	sm.Cookie.SameSite = http.SameSiteLaxMode
+	sm.Cookie.Persist = false
 	sm.Cookie.Path = "/"
 
 	verifier := platformauth.NewArgon2idHasher()
 	svc := auth.NewService(store, verifier)
-	handler := auth.NewHandler(svc, sm)
+	handler := auth.NewHandler(svc, sm, auth.WithSessionLifetime(24*time.Hour), auth.WithClock(now))
 
 	router := httpserver.NewRouter(httpserver.Options{
 		SessionManager: sm,
 		StrictServer:   &testStrictServer{Handler: handler},
 	})
 	return router, sm, store
+}
+
+func newTestRouterWithStore(t *testing.T, records ...auth.StaffRecord) (http.Handler, *scs.SessionManager, *stubStaffReader) {
+	t.Helper()
+	return newTestRouterWithClock(t, time.Now, records...)
 }
 
 func newTestRouter(t *testing.T, records ...auth.StaffRecord) (http.Handler, *scs.SessionManager) {
@@ -415,4 +423,140 @@ func TestPostAuthLogout_DestroysSession204(t *testing.T) {
 
 	meRec := getMe(router, sessionCookie)
 	require.Equal(t, http.StatusUnauthorized, meRec.Code)
+}
+
+func TestPostAuthLogin_StayLoggedInFalseIssuesSessionCookie(t *testing.T) {
+	hasher := platformauth.NewArgon2idHasher()
+	hash, err := hasher.Hash("SecretPass123!")
+	require.NoError(t, err)
+
+	router, _ := newTestRouter(t, auth.StaffRecord{
+		ID:           "11111111-1111-1111-1111-111111111111",
+		Email:        "curator@museum.org",
+		DisplayName:  "Ada Lovelace",
+		PasswordHash: &hash,
+		IsActive:     true,
+		Roles:        []string{"curator"},
+	})
+
+	rec := postLogin(router, map[string]any{
+		"email":        "curator@museum.org",
+		"password":     "SecretPass123!",
+		"stayLoggedIn": false,
+	})
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	cookies := rec.Result().Cookies()
+	require.NotEmpty(t, cookies)
+	sessionCookie := cookies[0]
+	assert.Equal(t, "museum_session", sessionCookie.Name)
+	assert.True(t, sessionCookie.HttpOnly)
+	assert.Equal(t, http.SameSiteLaxMode, sessionCookie.SameSite)
+	assert.Equal(t, 0, sessionCookie.MaxAge)
+	assert.True(t, sessionCookie.Expires.IsZero())
+	assert.NotContains(t, rec.Header().Get("Set-Cookie"), "Max-Age")
+	assert.NotContains(t, rec.Header().Get("Set-Cookie"), "Expires")
+}
+
+func TestPostAuthLogin_StayLoggedInTrueIssuesPersistentCookie(t *testing.T) {
+	hasher := platformauth.NewArgon2idHasher()
+	hash, err := hasher.Hash("SecretPass123!")
+	require.NoError(t, err)
+
+	router, _ := newTestRouter(t, auth.StaffRecord{
+		ID:           "11111111-1111-1111-1111-111111111111",
+		Email:        "curator@museum.org",
+		DisplayName:  "Ada Lovelace",
+		PasswordHash: &hash,
+		IsActive:     true,
+		Roles:        []string{"curator"},
+	})
+
+	rec := postLogin(router, map[string]any{
+		"email":        "curator@museum.org",
+		"password":     "SecretPass123!",
+		"stayLoggedIn": true,
+	})
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	cookies := rec.Result().Cookies()
+	require.NotEmpty(t, cookies)
+	sessionCookie := cookies[0]
+	assert.Equal(t, "museum_session", sessionCookie.Name)
+	assert.True(t, sessionCookie.HttpOnly)
+	assert.Equal(t, http.SameSiteLaxMode, sessionCookie.SameSite)
+
+	expectedMin := 719 * time.Hour
+	expectedMax := 721 * time.Hour
+	remaining := time.Until(sessionCookie.Expires)
+	assert.GreaterOrEqual(t, remaining, expectedMin)
+	assert.LessOrEqual(t, remaining, expectedMax)
+	assert.GreaterOrEqual(t, sessionCookie.MaxAge, int(expectedMin.Seconds()))
+	assert.LessOrEqual(t, sessionCookie.MaxAge, int(expectedMax.Seconds()))
+}
+
+func TestGetAuthMe_NonPersistentSessionEnforces24HourServerCap(t *testing.T) {
+	hasher := platformauth.NewArgon2idHasher()
+	hash, err := hasher.Hash("SecretPass123!")
+	require.NoError(t, err)
+
+	currentTime := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	router, _, _ := newTestRouterWithClock(t, func() time.Time { return currentTime }, auth.StaffRecord{
+		ID:           "11111111-1111-1111-1111-111111111111",
+		Email:        "curator@museum.org",
+		DisplayName:  "Ada Lovelace",
+		PasswordHash: &hash,
+		IsActive:     true,
+		Roles:        []string{"curator"},
+	})
+
+	loginRec := postLogin(router, map[string]any{
+		"email":        "curator@museum.org",
+		"password":     "SecretPass123!",
+		"stayLoggedIn": false,
+	})
+	require.Equal(t, http.StatusOK, loginRec.Code)
+	sessionCookie := loginRec.Result().Cookies()[0]
+
+	currentTime = currentTime.Add(23*time.Hour + 59*time.Minute)
+	beforeCapRec := getMe(router, sessionCookie)
+	require.Equal(t, http.StatusOK, beforeCapRec.Code)
+
+	currentTime = currentTime.Add(2 * time.Minute)
+	afterCapRec := getMe(router, sessionCookie)
+	require.Equal(t, http.StatusUnauthorized, afterCapRec.Code)
+	assert.Contains(t, afterCapRec.Header().Get("Content-Type"), httpserver.ProblemJSONContentType)
+
+	// Session must stay destroyed even if clock were somehow checked again.
+	currentTime = time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	afterDestroyRec := getMe(router, sessionCookie)
+	require.Equal(t, http.StatusUnauthorized, afterDestroyRec.Code)
+}
+
+func TestGetAuthMe_PersistentSessionLivesPast24Hours(t *testing.T) {
+	hasher := platformauth.NewArgon2idHasher()
+	hash, err := hasher.Hash("SecretPass123!")
+	require.NoError(t, err)
+
+	currentTime := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	router, _, _ := newTestRouterWithClock(t, func() time.Time { return currentTime }, auth.StaffRecord{
+		ID:           "11111111-1111-1111-1111-111111111111",
+		Email:        "curator@museum.org",
+		DisplayName:  "Ada Lovelace",
+		PasswordHash: &hash,
+		IsActive:     true,
+		Roles:        []string{"curator"},
+	})
+
+	loginRec := postLogin(router, map[string]any{
+		"email":        "curator@museum.org",
+		"password":     "SecretPass123!",
+		"stayLoggedIn": true,
+	})
+	require.Equal(t, http.StatusOK, loginRec.Code)
+	sessionCookie := loginRec.Result().Cookies()[0]
+
+	currentTime = currentTime.Add(48 * time.Hour)
+	meRec := getMe(router, sessionCookie)
+	require.Equal(t, http.StatusOK, meRec.Code)
 }

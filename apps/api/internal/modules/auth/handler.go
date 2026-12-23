@@ -103,24 +103,14 @@ func (h *Handler) GetAuthMe(ctx context.Context, _ openapi.GetAuthMeRequestObjec
 	if h.sessionMgr.Exists(ctx, SessionExpiresAtKey) {
 		expiresAt := h.sessionMgr.GetInt64(ctx, SessionExpiresAtKey)
 		if h.now().UTC().Unix() > expiresAt {
-			if destroyErr := h.sessionMgr.Destroy(ctx); destroyErr != nil {
-				return nil, fmt.Errorf("destroy session: %w", destroyErr)
-			}
-			return openapi.GetAuthMe401ApplicationProblemPlusJSONResponse(
-				unauthorizedProblem("Authentication required.", "/api/v1/auth/me"),
-			), nil
+			return h.destroyAndUnauthorized(ctx)
 		}
 	}
 
 	record, err := h.service.CurrentStaff(ctx, rawID)
 	if err != nil {
 		if errors.Is(err, ErrUnauthorized) {
-			if destroyErr := h.sessionMgr.Destroy(ctx); destroyErr != nil {
-				return nil, fmt.Errorf("destroy session: %w", destroyErr)
-			}
-			return openapi.GetAuthMe401ApplicationProblemPlusJSONResponse(
-				unauthorizedProblem("Authentication required.", "/api/v1/auth/me"),
-			), nil
+			return h.destroyAndUnauthorized(ctx)
 		}
 		return nil, err
 	}
@@ -138,6 +128,15 @@ func (h *Handler) PostAuthLogout(ctx context.Context, _ openapi.PostAuthLogoutRe
 		return nil, fmt.Errorf("destroy session: %w", err)
 	}
 	return openapi.PostAuthLogout204Response{}, nil
+}
+
+func (h *Handler) destroyAndUnauthorized(ctx context.Context) (openapi.GetAuthMeResponseObject, error) {
+	if err := h.sessionMgr.Destroy(ctx); err != nil {
+		return nil, fmt.Errorf("destroy session: %w", err)
+	}
+	return openapi.GetAuthMe401ApplicationProblemPlusJSONResponse(
+		unauthorizedProblem("Authentication required.", "/api/v1/auth/me"),
+	), nil
 }
 
 func toStaffMemberResponse(record StaffRecord) (openapi.StaffMember, error) {

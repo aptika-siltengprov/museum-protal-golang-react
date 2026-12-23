@@ -425,19 +425,23 @@ func TestPostAuthLogout_DestroysSession204(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, meRec.Code)
 }
 
-func TestPostAuthLogin_StayLoggedInFalseIssuesSessionCookie(t *testing.T) {
+func newActiveCuratorRecord(t *testing.T, password string) auth.StaffRecord {
+	t.Helper()
 	hasher := platformauth.NewArgon2idHasher()
-	hash, err := hasher.Hash("SecretPass123!")
+	hash, err := hasher.Hash(password)
 	require.NoError(t, err)
-
-	router, _ := newTestRouter(t, auth.StaffRecord{
+	return auth.StaffRecord{
 		ID:           "11111111-1111-1111-1111-111111111111",
 		Email:        "curator@museum.org",
 		DisplayName:  "Ada Lovelace",
 		PasswordHash: &hash,
 		IsActive:     true,
 		Roles:        []string{"curator"},
-	})
+	}
+}
+
+func TestPostAuthLogin_StayLoggedInFalseIssuesSessionCookie(t *testing.T) {
+	router, _ := newTestRouter(t, newActiveCuratorRecord(t, "SecretPass123!"))
 
 	rec := postLogin(router, map[string]any{
 		"email":        "curator@museum.org",
@@ -459,18 +463,7 @@ func TestPostAuthLogin_StayLoggedInFalseIssuesSessionCookie(t *testing.T) {
 }
 
 func TestPostAuthLogin_StayLoggedInTrueIssuesPersistentCookie(t *testing.T) {
-	hasher := platformauth.NewArgon2idHasher()
-	hash, err := hasher.Hash("SecretPass123!")
-	require.NoError(t, err)
-
-	router, _ := newTestRouter(t, auth.StaffRecord{
-		ID:           "11111111-1111-1111-1111-111111111111",
-		Email:        "curator@museum.org",
-		DisplayName:  "Ada Lovelace",
-		PasswordHash: &hash,
-		IsActive:     true,
-		Roles:        []string{"curator"},
-	})
+	router, _ := newTestRouter(t, newActiveCuratorRecord(t, "SecretPass123!"))
 
 	rec := postLogin(router, map[string]any{
 		"email":        "curator@museum.org",
@@ -496,19 +489,8 @@ func TestPostAuthLogin_StayLoggedInTrueIssuesPersistentCookie(t *testing.T) {
 }
 
 func TestGetAuthMe_NonPersistentSessionEnforces24HourServerCap(t *testing.T) {
-	hasher := platformauth.NewArgon2idHasher()
-	hash, err := hasher.Hash("SecretPass123!")
-	require.NoError(t, err)
-
 	currentTime := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
-	router, _, _ := newTestRouterWithClock(t, func() time.Time { return currentTime }, auth.StaffRecord{
-		ID:           "11111111-1111-1111-1111-111111111111",
-		Email:        "curator@museum.org",
-		DisplayName:  "Ada Lovelace",
-		PasswordHash: &hash,
-		IsActive:     true,
-		Roles:        []string{"curator"},
-	})
+	router, _, _ := newTestRouterWithClock(t, func() time.Time { return currentTime }, newActiveCuratorRecord(t, "SecretPass123!"))
 
 	loginRec := postLogin(router, map[string]any{
 		"email":        "curator@museum.org",
@@ -534,19 +516,8 @@ func TestGetAuthMe_NonPersistentSessionEnforces24HourServerCap(t *testing.T) {
 }
 
 func TestGetAuthMe_PersistentSessionLivesPast24Hours(t *testing.T) {
-	hasher := platformauth.NewArgon2idHasher()
-	hash, err := hasher.Hash("SecretPass123!")
-	require.NoError(t, err)
-
 	currentTime := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
-	router, _, _ := newTestRouterWithClock(t, func() time.Time { return currentTime }, auth.StaffRecord{
-		ID:           "11111111-1111-1111-1111-111111111111",
-		Email:        "curator@museum.org",
-		DisplayName:  "Ada Lovelace",
-		PasswordHash: &hash,
-		IsActive:     true,
-		Roles:        []string{"curator"},
-	})
+	router, _, _ := newTestRouterWithClock(t, func() time.Time { return currentTime }, newActiveCuratorRecord(t, "SecretPass123!"))
 
 	loginRec := postLogin(router, map[string]any{
 		"email":        "curator@museum.org",
